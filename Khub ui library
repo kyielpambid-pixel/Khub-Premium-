@@ -31,7 +31,7 @@ if _G_env and type(_G_env._KhubCleanup) == "function" then
 end
 
 local Khub = {
-	Version = "3.1.0",
+	Version = "3.2.0",
 	Edition = "Obsidian Cyber",
 	Flags = {},
 	_FlagSetters = {},
@@ -1228,6 +1228,59 @@ function Util.GetViewportSize()
 	return Vector2.new(1280, 720)
 end
 
+function Util.SpawnRipple(btn, col)
+	if not btn or not btn.Parent then return end
+	pcall(function()
+		local oldClip = btn.ClipsDescendants
+		btn.ClipsDescendants = true
+		local rip = Instance.new("Frame")
+		rip.Name = "KhubRipple"
+		rip.AnchorPoint = Vector2.new(0.5, 0.5)
+		rip.Position = UDim2.fromScale(0.5, 0.5)
+		rip.Size = UDim2.fromOffset(4, 4)
+		rip.BackgroundColor3 = col or T.Accent
+		rip.BackgroundTransparency = 0.62
+		rip.BorderSizePixel = 0
+		rip.ZIndex = (btn.ZIndex or 14) + 2
+		rip.Parent = btn
+		local rc = Instance.new("UICorner")
+		rc.CornerRadius = UDim.new(1, 0)
+		rc.Parent = rip
+		local targetSz = math.max(90, (btn.AbsoluteSize and btn.AbsoluteSize.X or 160) * 1.35)
+		Util.Tween(rip, 0.42, { Size = UDim2.fromOffset(targetSz, targetSz), BackgroundTransparency = 1 }, Enum.EasingStyle.Quad)
+		task.delay(0.45, function()
+			if rip and rip.Parent then
+				rip:Destroy()
+			end
+			if btn and btn.Parent and oldClip == false then
+				btn.ClipsDescendants = false
+			end
+		end)
+	end)
+end
+
+function Util.GetPingMs()
+	local pingVal = 0
+	pcall(function()
+		local statsSvc = game:GetService("Stats")
+		local net = statsSvc and statsSvc:FindFirstChild("Network")
+		local ssi = net and net:FindFirstChild("ServerStatsItem")
+		local dataPing = ssi and ssi:FindFirstChild("Data Ping")
+		if dataPing and dataPing.GetValue then
+			pingVal = math.floor(tonumber(dataPing:GetValue()) or 0)
+		end
+	end)
+	if pingVal <= 0 then
+		pcall(function()
+			local lp = Players and Players.LocalPlayer
+			if lp and lp.GetNetworkPing then
+				pingVal = math.floor((tonumber(lp:GetNetworkPing()) or 0) * 1000)
+			end
+		end)
+	end
+	return math.max(0, pingVal)
+end
+
 function Util.GetExecutorName()
 	local ok, name = pcall(function()
 		if identifyexecutor then
@@ -1794,33 +1847,31 @@ function Intro.Play(opts, onFinished)
 	local skipBtn = Util.Create("TextButton", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.90),
-		Size = UDim2.fromOffset(140, 28),
+		Size = UDim2.fromOffset(180, 34),
 		BackgroundTransparency = 1,
 		Text = "TAP TO SKIP",
 		Font = Enum.Font.GothamMedium,
 		TextSize = 11,
 		TextColor3 = Color3.fromRGB(205, 130, 145),
 		TextTransparency = 1,
-		ZIndex = 15,
-		Parent = stage,
-	})
-
-	local fullSkipTap = Util.Create("TextButton", {
-		Size = UDim2.fromScale(1, 1),
-		BackgroundTransparency = 1,
-		Text = "",
 		ZIndex = 20,
 		Parent = stage,
 	})
 
 	local skipped = false
+	local canSkip = false
 	local finished = false
 
+	task.delay(1.2, function()
+		canSkip = true
+	end)
+
 	local function triggerSkip()
-		skipped = true
+		if canSkip then
+			skipped = true
+		end
 	end
 	Util.TrackConn(skipBtn.MouseButton1Click:Connect(triggerSkip))
-	Util.TrackConn(fullSkipTap.MouseButton1Click:Connect(triggerSkip))
 	Util.TrackConn(UserInputService.InputBegan:Connect(function(input)
 		if not gui.Parent then return end
 		if input.KeyCode == Enum.KeyCode.Space or input.KeyCode == Enum.KeyCode.Return or input.KeyCode == Enum.KeyCode.Escape then
@@ -1896,11 +1947,11 @@ function Intro.Play(opts, onFinished)
 		Util.Tween(glitchCyan, 0.35, { Position = UDim2.fromScale(0.5, 0.5), TextTransparency = 1 })
 		Util.Tween(glitchRed, 0.35, { Position = UDim2.fromScale(0.5, 0.5), TextTransparency = 1 })
 
-		if not skipped then task.wait(0.65) end
+		if not skipped then task.wait(0.85) end
 
 		for _, c in ipairs(cracks) do
 			if c.Frame and c.Frame.Parent then
-				Util.Tween(c.Frame, 0.75, { BackgroundTransparency = 1 })
+				Util.Tween(c.Frame, 0.85, { BackgroundTransparency = 1 })
 			end
 		end
 
@@ -1911,10 +1962,10 @@ function Intro.Play(opts, onFinished)
 		Util.Tween(skipBtn, 0.55, { TextTransparency = 0.25 })
 
 		local steps = {
-			{ P = 0.24, Msg = "initializing core...", Dur = 0.68 },
-			{ P = 0.56, Msg = "loading lucide icons...", Dur = 0.74 },
-			{ P = 0.86, Msg = "building obsidian glass...", Dur = 0.78 },
-			{ P = 1.00, Msg = "ready", Dur = 0.58 },
+			{ P = 0.24, Msg = "initializing core...", Dur = 1.05 },
+			{ P = 0.55, Msg = "loading lucide icons...", Dur = 1.10 },
+			{ P = 0.84, Msg = "building obsidian glass...", Dur = 1.15 },
+			{ P = 1.00, Msg = "ready", Dur = 0.90 },
 		}
 
 		local curP = 0.01
@@ -2075,9 +2126,10 @@ function Khub:CreateWindow(opts)
 	local islandFrame = Util.Create("TextButton", {
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = UDim2.new(0.5, 0, 0, -60),
-		Size = UDim2.fromOffset(216, 40),
+		Size = UDim2.fromOffset(224, 42),
 		BackgroundColor3 = T.WindowBg,
-		BackgroundTransparency = 0.14,
+		BackgroundTransparency = 0.16,
+		ClipsDescendants = true,
 		AutoButtonColor = false,
 		Text = "",
 		ZIndex = 60,
@@ -2086,12 +2138,43 @@ function Khub:CreateWindow(opts)
 		Util.Corner(nil, UDim.new(1, 0)),
 	})
 	Util.BindTheme(islandFrame, "BackgroundColor3", "WindowBg")
-	local islandStroke = Util.Stroke(islandFrame, T.Accent, 1.2, 0.25)
-	Util.BindTheme(islandStroke, "Color", "Accent")
+	local islandStroke = Util.Stroke(islandFrame, Color3.new(1, 1, 1), 1.4, 0.15)
+	local islandStrokeGrad = Util.Create("UIGradient", {
+		Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(0, 229, 255)),
+			ColorSequenceKeypoint.new(0.35, Color3.fromRGB(139, 92, 246)),
+			ColorSequenceKeypoint.new(0.7, Color3.fromRGB(244, 63, 94)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(0, 229, 255)),
+		}),
+		Rotation = 0,
+		Parent = islandStroke,
+	})
+
+	local remixLine = Util.Create("Frame", {
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -1),
+		Size = UDim2.new(1, -28, 0, 2),
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		BorderSizePixel = 0,
+		ZIndex = 63,
+		Parent = islandFrame,
+	}, {
+		Util.Corner(nil, UDim.new(1, 0)),
+	})
+	local remixGrad = Util.Create("UIGradient", {
+		Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(0, 229, 255)),
+			ColorSequenceKeypoint.new(0.25, Color3.fromRGB(139, 92, 246)),
+			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(244, 63, 94)),
+			ColorSequenceKeypoint.new(0.75, Color3.fromRGB(34, 211, 153)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(0, 229, 255)),
+		}),
+		Parent = remixLine,
+	})
 
 	local islandBadge = Util.Create("Frame", {
 		AnchorPoint = Vector2.new(0, 0.5),
-		Position = UDim2.new(0, 7, 0.5, 0),
+		Position = UDim2.new(0, 7, 0.5, -1),
 		Size = UDim2.fromOffset(26, 26),
 		BackgroundColor3 = T.Accent,
 		ZIndex = 61,
@@ -2101,14 +2184,14 @@ function Khub:CreateWindow(opts)
 	})
 	Util.BindTheme(islandBadge, "BackgroundColor3", "Accent")
 
-	local islandBadgeIcon = Util.CreateIcon(islandBadge, "info", 14, T.ButtonText)
+	local islandBadgeIcon = Util.CreateIcon(islandBadge, "activity", 14, T.ButtonText)
 	islandBadgeIcon.AnchorPoint = Vector2.new(0.5, 0.5)
 	islandBadgeIcon.Position = UDim2.fromScale(0.5, 0.5)
 	islandBadgeIcon.ZIndex = 62
 
 	local islandTitle = Util.Create("TextLabel", {
 		Position = UDim2.new(0, 41, 0, 5),
-		Size = UDim2.new(1, -54, 0, 15),
+		Size = UDim2.new(1, -82, 0, 15),
 		BackgroundTransparency = 1,
 		Text = windowTitle,
 		Font = Enum.Font.GothamBold,
@@ -2123,9 +2206,9 @@ function Khub:CreateWindow(opts)
 
 	local islandSub = Util.Create("TextLabel", {
 		Position = UDim2.new(0, 41, 0, 20),
-		Size = UDim2.new(1, -54, 0, 14),
+		Size = UDim2.new(1, -82, 0, 14),
 		BackgroundTransparency = 1,
-		Text = "Ready",
+		Text = "Ping: 0 ms  â€¢  60 FPS",
 		Font = Enum.Font.Gotham,
 		TextSize = 10,
 		TextXAlignment = Enum.TextXAlignment.Left,
@@ -2136,12 +2219,36 @@ function Khub:CreateWindow(opts)
 	})
 	Util.BindTheme(islandSub, "TextColor3", "SubText")
 
+	local eqHost = Util.Create("Frame", {
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -12, 0.5, -1),
+		Size = UDim2.fromOffset(22, 16),
+		BackgroundTransparency = 1,
+		ZIndex = 62,
+		Parent = islandFrame,
+	})
+	local eqBars = {}
+	for bi = 1, 4 do
+		local bar = Util.Create("Frame", {
+			AnchorPoint = Vector2.new(0, 1),
+			Position = UDim2.new(0, (bi - 1) * 5, 1, 0),
+			Size = UDim2.fromOffset(3, 8),
+			BackgroundColor3 = (bi % 2 == 0) and T.Accent2 or T.Accent,
+			BorderSizePixel = 0,
+			ZIndex = 63,
+			Parent = eqHost,
+		}, {
+			Util.Corner(nil, UDim.new(1, 0)),
+		})
+		table.insert(eqBars, bar)
+	end
+
 	local centerGearBtn = Util.Create("TextButton", {
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 56),
+		Position = UDim2.new(0.5, 0, 0, 58),
 		Size = UDim2.fromOffset(32, 32),
 		BackgroundColor3 = T.WindowBg,
-		BackgroundTransparency = 0.14,
+		BackgroundTransparency = 0.16,
 		AutoButtonColor = false,
 		Text = "",
 		Visible = false,
@@ -2161,7 +2268,10 @@ function Khub:CreateWindow(opts)
 	Util.BindTheme(centerGearIcon, "ImageColor3", "Text")
 
 	local islandTimer = 0
+	local islandActiveAlert = false
+	local liveFps = 60
 	function Khub:Island(title, subtitle, kind, duration)
+		islandActiveAlert = true
 		islandTitle.Text = tostring(title or windowTitle)
 		islandSub.Text = tostring(subtitle or "")
 		local badgeColor = T.Accent
@@ -2177,19 +2287,24 @@ function Khub:CreateWindow(opts)
 			iconName = "x"
 		end
 		Util.Tween(islandBadge, 0.2, { BackgroundColor3 = badgeColor })
-		Util.Tween(islandStroke, 0.2, { Color = badgeColor })
 		islandBadgeIcon.Image = Util.ResolveIcon(iconName)
-		local width = mClamp(math.max(#islandTitle.Text, #islandSub.Text) * 7 + 72, 190, 310)
+		local width = mClamp(math.max(#islandTitle.Text, #islandSub.Text) * 7 + 98, 222, 336)
 		Util.Tween(islandFrame, 0.32, {
-			Position = UDim2.new(0.5, 0, 0, 12),
-			Size = UDim2.fromOffset(width, 40),
+			Position = UDim2.new(0.5, 0, 0, 10),
+			Size = UDim2.fromOffset(width, 42),
 		}, Enum.EasingStyle.Back)
 		islandTimer = islandTimer + 1
 		local token = islandTimer
-		if duration and duration > 0 then
-			task.delay(duration, function()
+		local hold = tonumber(duration) or 2.6
+		if hold > 0 then
+			task.delay(hold, function()
 				if islandTimer == token and islandFrame.Parent then
-					Util.Tween(islandFrame, 0.28, { Position = UDim2.new(0.5, 0, 0, 12), Size = UDim2.fromOffset(180, 34) })
+					islandActiveAlert = false
+					islandTitle.Text = windowTitle .. "  â€¢  LIVE"
+					islandSub.Text = "Ping: " .. tostring(Util.GetPingMs()) .. " ms  â€¢  " .. tostring(liveFps) .. " FPS"
+					Util.Tween(islandBadge, 0.25, { BackgroundColor3 = T.Accent })
+					islandBadgeIcon.Image = Util.ResolveIcon("activity")
+					Util.Tween(islandFrame, 0.28, { Position = UDim2.new(0.5, 0, 0, 10), Size = UDim2.fromOffset(224, 38) })
 				end
 			end)
 		end
@@ -2389,7 +2504,7 @@ function Khub:CreateWindow(opts)
 		Position = UDim2.fromOffset(math.floor((vp.X - winW) * 0.5), math.floor((vp.Y - winH) * 0.5 + 24)),
 		Size = UDim2.fromOffset(winW, winH),
 		BackgroundColor3 = T.WindowBg,
-		BackgroundTransparency = 0.16,
+		BackgroundTransparency = 0.22,
 		ClipsDescendants = true,
 		Visible = false,
 		ZIndex = 10,
@@ -2398,8 +2513,25 @@ function Khub:CreateWindow(opts)
 		Util.Corner(nil, 14),
 	})
 	Util.BindTheme(windowFrame, "BackgroundColor3", "WindowBg")
-	local winStroke = Util.Stroke(windowFrame, T.Stroke, 1.3, 0.15)
-	Util.BindTheme(winStroke, "Color", "Stroke")
+	local winStroke = Util.Stroke(windowFrame, Color3.new(1, 1, 1), 1.4, 0.12)
+	local winStrokeGrad = Util.Create("UIGradient", {
+		Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, T.Accent),
+			ColorSequenceKeypoint.new(0.45, T.Stroke),
+			ColorSequenceKeypoint.new(0.75, T.Accent2),
+			ColorSequenceKeypoint.new(1, T.Accent),
+		}),
+		Rotation = 25,
+		Parent = winStroke,
+	})
+	Util.BindTheme(winStrokeGrad, "Color", "Accent", function(c1, th)
+		return ColorSequence.new({
+			ColorSequenceKeypoint.new(0, c1),
+			ColorSequenceKeypoint.new(0.45, th.Stroke),
+			ColorSequenceKeypoint.new(0.75, th.Accent2),
+			ColorSequenceKeypoint.new(1, c1),
+		})
+	end)
 
 	local uiScale = Util.Create("UIScale", {
 		Scale = Khub._Scale,
@@ -2411,16 +2543,79 @@ function Khub:CreateWindow(opts)
 		return formatColorSeq(c2, th.WindowBg)
 	end)
 
+	local fxAura1 = Util.Create("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.22, 0.28),
+		Size = UDim2.fromOffset(220, 220),
+		BackgroundColor3 = T.Accent,
+		BackgroundTransparency = 0.91,
+		BorderSizePixel = 0,
+		ZIndex = 10,
+		Parent = windowFrame,
+	}, {
+		Util.Corner(nil, UDim.new(1, 0)),
+	})
+	Util.BindTheme(fxAura1, "BackgroundColor3", "Accent")
+
+	local fxAura2 = Util.Create("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.78, 0.72),
+		Size = UDim2.fromOffset(250, 250),
+		BackgroundColor3 = T.Accent2,
+		BackgroundTransparency = 0.91,
+		BorderSizePixel = 0,
+		ZIndex = 10,
+		Parent = windowFrame,
+	}, {
+		Util.Corner(nil, UDim.new(1, 0)),
+	})
+	Util.BindTheme(fxAura2, "BackgroundColor3", "Accent2")
+
+	local fxParticles = {}
+	for pi = 1, 14 do
+		local pDot = Util.Create("Frame", {
+			Position = UDim2.fromScale(((pi * 19) % 92) / 100 + 0.04, ((pi * 29) % 88) / 100 + 0.06),
+			Size = UDim2.fromOffset(2 + (pi % 3), 2 + (pi % 3)),
+			BackgroundColor3 = (pi % 3 == 0) and T.Accent2 or T.Accent,
+			BackgroundTransparency = 0.45 + (pi % 4) * 0.1,
+			BorderSizePixel = 0,
+			ZIndex = 10,
+			Parent = windowFrame,
+		}, {
+			Util.Corner(nil, UDim.new(1, 0)),
+		})
+		table.insert(fxParticles, {
+			Obj = pDot,
+			X = ((pi * 19) % 92) / 100 + 0.04,
+			Y = ((pi * 29) % 88) / 100 + 0.06,
+			Speed = 0.025 + (pi % 5) * 0.012,
+			Phase = pi * 0.7,
+		})
+	end
+
 	local topCyberAccent = Util.Create("Frame", {
 		Size = UDim2.new(1, 0, 0, 2),
-		BackgroundColor3 = T.Accent,
+		BackgroundColor3 = Color3.new(1, 1, 1),
 		BorderSizePixel = 0,
 		ZIndex = 15,
 		Parent = windowFrame,
 	})
-	local topAccentGrad = Util.Gradient(topCyberAccent, T.Accent, T.Accent2, 0)
+	local topAccentGrad = Util.Create("UIGradient", {
+		Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, T.Accent),
+			ColorSequenceKeypoint.new(0.35, T.Accent2),
+			ColorSequenceKeypoint.new(0.65, Color3.new(1, 1, 1)),
+			ColorSequenceKeypoint.new(1, T.Accent),
+		}),
+		Parent = topCyberAccent,
+	})
 	Util.BindTheme(topAccentGrad, "Color", "Accent", function(c1, th)
-		return formatColorSeq(c1, th.Accent2)
+		return ColorSequence.new({
+			ColorSequenceKeypoint.new(0, c1),
+			ColorSequenceKeypoint.new(0.35, th.Accent2),
+			ColorSequenceKeypoint.new(0.65, Color3.new(1, 1, 1)),
+			ColorSequenceKeypoint.new(1, c1),
+		})
 	end)
 
 	local sidebar = Util.Create("Frame", {
@@ -3033,10 +3228,10 @@ function Khub:CreateWindow(opts)
 			windowFrame.Visible = true
 			centerGearBtn.Visible = true
 			uiScale.Scale = Khub._Scale * 0.92
-			windowFrame.BackgroundTransparency = 0.5
+			windowFrame.BackgroundTransparency = 0.55
 			Util.Tween(uiScale, 0.28, { Scale = Khub._Scale }, Enum.EasingStyle.Back)
-			Util.Tween(windowFrame, 0.25, { BackgroundTransparency = 0.16 })
-			Khub:Island(windowTitle, "Menu opened", "Info", 2.5)
+			Util.Tween(windowFrame, 0.25, { BackgroundTransparency = 0.22 })
+			Khub:Island(windowTitle, "Menu opened", "Info", 2.2)
 		else
 			settingsDrawer.Visible = false
 			centerGearBtn.Visible = false
@@ -3047,7 +3242,7 @@ function Khub:CreateWindow(opts)
 					windowFrame.Visible = false
 				end
 			end)
-			Khub:Island(windowTitle, "Menu minimized (" .. (Khub._ToggleKey and Khub._ToggleKey.Name or "RightShift") .. ")", "Info", 2.2)
+			Khub:Island(windowTitle, "Menu minimized (" .. (Khub._ToggleKey and Khub._ToggleKey.Name or "RightShift") .. ")", "Info", 2.0)
 		end
 	end
 
@@ -3065,11 +3260,62 @@ function Khub:CreateWindow(opts)
 		setMenuOpen(not menuOpen)
 	end))
 
+	local animTime = 0
+	local pingTick = 0
+	local fpsAccum = 0
+	local fpsFrames = 0
 	Util.TrackConn(RunService.RenderStepped:Connect(function(dt)
 		if Khub._Destroyed then return end
-		if floatOrb.Visible then
-			floatRing.Rotation = (floatRing.Rotation + dt * 28) % 360
+		local safeDt = math.min(dt or 0.016, 0.1)
+		animTime = animTime + safeDt
+		pingTick = pingTick + safeDt
+		fpsAccum = fpsAccum + safeDt
+		fpsFrames = fpsFrames + 1
+
+		if fpsAccum >= 0.45 then
+			liveFps = math.max(1, math.floor(fpsFrames / fpsAccum + 0.5))
+			fpsAccum = 0
+			fpsFrames = 0
 		end
+
+		if islandFrame.Visible then
+			islandStrokeGrad.Rotation = (islandStrokeGrad.Rotation + safeDt * 120) % 360
+			pcall(function()
+				remixGrad.Offset = Vector2.new(math.sin(animTime * 2.4) * 0.48, 0)
+			end)
+			for bi, bar in ipairs(eqBars) do
+				local h = 4 + math.floor((math.sin(animTime * (4.5 + bi * 1.1) + bi) * 0.5 + 0.5) * 11)
+				bar.Size = UDim2.fromOffset(3, h)
+			end
+			if pingTick >= 0.5 then
+				pingTick = 0
+				if not islandActiveAlert then
+					islandTitle.Text = windowTitle .. "  â€¢  LIVE"
+					islandSub.Text = "Ping: " .. tostring(Util.GetPingMs()) .. " ms  â€¢  " .. tostring(liveFps) .. " FPS"
+				end
+			end
+		end
+
+		if floatOrb.Visible then
+			floatRing.Rotation = (floatRing.Rotation + safeDt * 34) % 360
+		end
+
+		if windowFrame.Visible then
+			winStrokeGrad.Rotation = (winStrokeGrad.Rotation + safeDt * 36) % 360
+			pcall(function()
+				topAccentGrad.Offset = Vector2.new(math.sin(animTime * 1.9) * 0.5, 0)
+			end)
+			fxAura1.Position = UDim2.fromScale(0.24 + math.sin(animTime * 0.55) * 0.08, 0.28 + math.cos(animTime * 0.45) * 0.08)
+			fxAura2.Position = UDim2.fromScale(0.76 + math.cos(animTime * 0.5) * 0.08, 0.72 + math.sin(animTime * 0.6) * 0.08)
+			for _, fp in ipairs(fxParticles) do
+				fp.Y = fp.Y - fp.Speed * safeDt
+				if fp.Y < -0.04 then
+					fp.Y = 1.04
+				end
+				fp.Obj.Position = UDim2.fromScale(fp.X + math.sin(animTime * 1.3 + fp.Phase) * 0.015, fp.Y)
+			end
+		end
+
 		clockLbl.Text = os.date("%H:%M")
 		dateLbl.Text = os.date("%d/%m/%Y")
 	end))
@@ -3329,14 +3575,15 @@ function Khub:CreateWindow(opts)
 			return TabObj._Order
 		end
 
-		function TabObj:CreateSection(sTitle)
+		local function attachControls(targetApi, targetParent, nextOrderFn)
+		function targetApi:CreateSection(sTitle)
 			if type(sTitle) == "table" then sTitle = sTitle.Title or sTitle.Name or "Section" end
 			local sec = Util.Create("Frame", {
-				LayoutOrder = nextOrder(),
+				LayoutOrder = nextOrderFn(),
 				Size = UDim2.new(1, 0, 0, 24),
 				BackgroundTransparency = 1,
 				ZIndex = 13,
-				Parent = page,
+				Parent = targetParent,
 			})
 			local dot = Util.Create("Frame", {
 				AnchorPoint = Vector2.new(0, 0.5),
@@ -3369,15 +3616,15 @@ function Khub:CreateWindow(opts)
 				end,
 			}
 		end
-		TabObj.AddSection = TabObj.CreateSection
+		targetApi.AddSection = targetApi.CreateSection
 
-		function TabObj:CreateDivider()
+		function targetApi:CreateDivider()
 			local div = Util.Create("Frame", {
-				LayoutOrder = nextOrder(),
+				LayoutOrder = nextOrderFn(),
 				Size = UDim2.new(1, 0, 0, 6),
 				BackgroundTransparency = 1,
 				ZIndex = 13,
-				Parent = page,
+				Parent = targetParent,
 			})
 			local line = Util.Create("Frame", {
 				AnchorPoint = Vector2.new(0.5, 0.5),
@@ -3392,16 +3639,16 @@ function Khub:CreateWindow(opts)
 			Util.BindTheme(line, "BackgroundColor3", "Stroke")
 			return div
 		end
-		TabObj.AddDivider = TabObj.CreateDivider
+		targetApi.AddDivider = targetApi.CreateDivider
 
-		function TabObj:CreateLabel(text)
+		function targetApi:CreateLabel(text)
 			local card = Util.Create("Frame", {
-				LayoutOrder = nextOrder(),
+				LayoutOrder = nextOrderFn(),
 				Size = UDim2.new(1, 0, 0, 32),
 				BackgroundColor3 = T.ElementBg,
 				BackgroundTransparency = 0.22,
 				ZIndex = 13,
-				Parent = page,
+				Parent = targetParent,
 			}, {
 				Util.Corner(nil, 9),
 			})
@@ -3427,18 +3674,18 @@ function Khub:CreateWindow(opts)
 				end,
 			}
 		end
-		TabObj.AddLabel = TabObj.CreateLabel
+		targetApi.AddLabel = targetApi.CreateLabel
 
-		function TabObj:CreateParagraph(pOpts)
+		function targetApi:CreateParagraph(pOpts)
 			pOpts = pOpts or {}
 			local card = Util.Create("Frame", {
-				LayoutOrder = nextOrder(),
+				LayoutOrder = nextOrderFn(),
 				Size = UDim2.new(1, 0, 0, 62),
 				AutomaticSize = Enum.AutomaticSize.Y,
 				BackgroundColor3 = T.ElementBg,
 				BackgroundTransparency = 0.22,
 				ZIndex = 13,
-				Parent = page,
+				Parent = targetParent,
 			}, {
 				Util.Corner(nil, 9),
 			})
@@ -3486,21 +3733,21 @@ function Khub:CreateWindow(opts)
 				end,
 			}
 		end
-		TabObj.AddParagraph = TabObj.CreateParagraph
+		targetApi.AddParagraph = targetApi.CreateParagraph
 
-		function TabObj:CreateButton(bOpts)
+		function targetApi:CreateButton(bOpts)
 			bOpts = bOpts or {}
 			local hasDesc = bOpts.Description and bOpts.Description ~= ""
 			local h = hasDesc and 52 or 38
 			local btn = Util.Create("TextButton", {
-				LayoutOrder = nextOrder(),
+				LayoutOrder = nextOrderFn(),
 				Size = UDim2.new(1, 0, 0, h),
 				BackgroundColor3 = T.ElementBg,
 				BackgroundTransparency = 0.20,
 				AutoButtonColor = false,
 				Text = "",
 				ZIndex = 13,
-				Parent = page,
+				Parent = targetParent,
 			}, {
 				Util.Corner(nil, 9),
 			})
@@ -3554,12 +3801,19 @@ function Khub:CreateWindow(opts)
 				Util.Tween(st, 0.15, { Color = T.Stroke, Transparency = 0.38 })
 			end))
 			Util.TrackConn(btn.MouseButton1Click:Connect(function()
+				Util.SpawnRipple(btn, T.Accent)
 				Util.Tween(btn, 0.08, { BackgroundColor3 = T.AccentSoft })
 				task.delay(0.1, function()
 					if btn.Parent then
 						Util.Tween(btn, 0.15, { BackgroundColor3 = T.ElementBg })
 					end
 				end)
+				if bOpts.Notify then
+					local bTitle = tostring(bOpts.Title or bOpts.Name or "Action")
+					local msg = type(bOpts.Notify) == "string" and bOpts.Notify or (bTitle .. " activated!")
+					Khub:Island(bTitle, msg, "Success", 2.5)
+					Khub:Notify({ Title = bTitle, Content = msg, Type = "Success", Duration = 3 })
+				end
 				if bOpts.Callback then
 					task.spawn(bOpts.Callback)
 				end
@@ -3568,9 +3822,9 @@ function Khub:CreateWindow(opts)
 				SetTitle = function(_, t) tLblB.Text = tostring(t) end,
 			}
 		end
-		TabObj.AddButton = TabObj.CreateButton
+		targetApi.AddButton = targetApi.CreateButton
 
-		function TabObj:CreateToggle(tgOpts)
+		function targetApi:CreateToggle(tgOpts)
 			tgOpts = tgOpts or {}
 			local hasDesc = tgOpts.Description and tgOpts.Description ~= ""
 			local h = hasDesc and 52 or 38
@@ -3578,14 +3832,14 @@ function Khub:CreateWindow(opts)
 			local flag = tgOpts.Flag
 
 			local row = Util.Create("TextButton", {
-				LayoutOrder = nextOrder(),
+				LayoutOrder = nextOrderFn(),
 				Size = UDim2.new(1, 0, 0, h),
 				BackgroundColor3 = T.ElementBg,
 				BackgroundTransparency = 0.20,
 				AutoButtonColor = false,
 				Text = "",
 				ZIndex = 13,
-				Parent = page,
+				Parent = targetParent,
 			}, {
 				Util.Corner(nil, 9),
 			})
@@ -3656,6 +3910,12 @@ function Khub:CreateWindow(opts)
 					Position = value and UDim2.new(1, -18, 0.5, 0) or UDim2.new(0, 3, 0.5, 0),
 					BackgroundColor3 = value and T.ButtonText or Color3.fromRGB(220, 228, 240),
 				}, Enum.EasingStyle.Back)
+				if not skipCb and tgOpts.Notify then
+					local tTitle = tostring(tgOpts.Title or tgOpts.Name or "Toggle")
+					local statusText = tTitle .. " is now " .. (value and "ON" or "OFF")
+					Khub:Island(tTitle, statusText, value and "Success" or "Info", 2.4)
+					Khub:Notify({ Title = tTitle, Content = statusText, Type = value and "Success" or "Info", Duration = 2.8 })
+				end
 				if not skipCb and tgOpts.Callback then
 					task.spawn(tgOpts.Callback, value)
 				end
@@ -3685,9 +3945,9 @@ function Khub:CreateWindow(opts)
 				Get = function() return value end,
 			}
 		end
-		TabObj.AddToggle = TabObj.CreateToggle
+		targetApi.AddToggle = targetApi.CreateToggle
 
-		function TabObj:CreateSlider(sOpts)
+		function targetApi:CreateSlider(sOpts)
 			sOpts = sOpts or {}
 			local minVal = tonumber(sOpts.Min) or 0
 			local maxVal = tonumber(sOpts.Max) or 100
@@ -3711,12 +3971,12 @@ function Khub:CreateWindow(opts)
 			local value = roundStep(tonumber(sOpts.Default) or minVal)
 
 			local card = Util.Create("Frame", {
-				LayoutOrder = nextOrder(),
+				LayoutOrder = nextOrderFn(),
 				Size = UDim2.new(1, 0, 0, h),
 				BackgroundColor3 = T.ElementBg,
 				BackgroundTransparency = 0.20,
 				ZIndex = 13,
-				Parent = page,
+				Parent = targetParent,
 			}, {
 				Util.Corner(nil, 9),
 			})
@@ -3890,9 +4150,9 @@ function Khub:CreateWindow(opts)
 				Get = function() return value end,
 			}
 		end
-		TabObj.AddSlider = TabObj.CreateSlider
+		targetApi.AddSlider = targetApi.CreateSlider
 
-		function TabObj:CreateDropdown(dOpts)
+		function targetApi:CreateDropdown(dOpts)
 			dOpts = dOpts or {}
 			local optionsList = dOpts.Options or {}
 			local isMulti = dOpts.Multi == true
@@ -3911,13 +4171,13 @@ function Khub:CreateWindow(opts)
 			end
 
 			local container = Util.Create("Frame", {
-				LayoutOrder = nextOrder(),
+				LayoutOrder = nextOrderFn(),
 				Size = UDim2.new(1, 0, 0, 42),
 				BackgroundColor3 = T.ElementBg,
 				BackgroundTransparency = 0.20,
 				ClipsDescendants = true,
 				ZIndex = 13,
-				Parent = page,
+				Parent = targetParent,
 			}, {
 				Util.Corner(nil, 9),
 			})
@@ -4130,20 +4390,20 @@ function Khub:CreateWindow(opts)
 				Get = function() return getExportValue() end,
 			}
 		end
-		TabObj.AddDropdown = TabObj.CreateDropdown
+		targetApi.AddDropdown = targetApi.CreateDropdown
 
-		function TabObj:CreateInput(iOpts)
+		function targetApi:CreateInput(iOpts)
 			iOpts = iOpts or {}
 			local flag = iOpts.Flag
 			local val = tostring(iOpts.Default or "")
 
 			local row = Util.Create("Frame", {
-				LayoutOrder = nextOrder(),
+				LayoutOrder = nextOrderFn(),
 				Size = UDim2.new(1, 0, 0, 42),
 				BackgroundColor3 = T.ElementBg,
 				BackgroundTransparency = 0.20,
 				ZIndex = 13,
-				Parent = page,
+				Parent = targetParent,
 			}, {
 				Util.Corner(nil, 9),
 			})
@@ -4223,9 +4483,9 @@ function Khub:CreateWindow(opts)
 				Get = function() return val end,
 			}
 		end
-		TabObj.AddInput = TabObj.CreateInput
+		targetApi.AddInput = targetApi.CreateInput
 
-		function TabObj:CreateKeybind(kOpts)
+		function targetApi:CreateKeybind(kOpts)
 			kOpts = kOpts or {}
 			local flag = kOpts.Flag
 			local rawDefK = kOpts.Default or Enum.KeyCode.F
@@ -4233,12 +4493,12 @@ function Khub:CreateWindow(opts)
 			local listening = false
 
 			local row = Util.Create("Frame", {
-				LayoutOrder = nextOrder(),
+				LayoutOrder = nextOrderFn(),
 				Size = UDim2.new(1, 0, 0, 40),
 				BackgroundColor3 = T.ElementBg,
 				BackgroundTransparency = 0.20,
 				ZIndex = 13,
-				Parent = page,
+				Parent = targetParent,
 			}, {
 				Util.Corner(nil, 9),
 			})
@@ -4248,7 +4508,7 @@ function Khub:CreateWindow(opts)
 
 			local tLblK = Util.Create("TextLabel", {
 				Position = UDim2.new(0, 12, 0, 0),
-				Size = UDim2.new(1, -110, 1, 0),
+				Size = UDim2.new(1, -88, 1, 0),
 				BackgroundTransparency = 1,
 				Text = tostring(kOpts.Title or kOpts.Name or "Keybind"),
 				Font = Enum.Font.GothamBold,
@@ -4263,7 +4523,7 @@ function Khub:CreateWindow(opts)
 			local keyBtn = Util.Create("TextButton", {
 				AnchorPoint = Vector2.new(1, 0.5),
 				Position = UDim2.new(1, -10, 0.5, 0),
-				Size = UDim2.fromOffset(82, 24),
+				Size = UDim2.fromOffset(68, 24),
 				BackgroundColor3 = T.InputBg,
 				AutoButtonColor = false,
 				Text = currentKey and currentKey.Name or "None",
@@ -4329,9 +4589,9 @@ function Khub:CreateWindow(opts)
 				Get = function() return currentKey end,
 			}
 		end
-		TabObj.AddKeybind = TabObj.CreateKeybind
+		targetApi.AddKeybind = targetApi.CreateKeybind
 
-		function TabObj:CreateColorPicker(cOpts)
+		function targetApi:CreateColorPicker(cOpts)
 			cOpts = cOpts or {}
 			local flag = cOpts.Flag
 			local currentColor = cOpts.Default or T.Accent
@@ -4339,13 +4599,13 @@ function Khub:CreateWindow(opts)
 			local opened = false
 
 			local container = Util.Create("Frame", {
-				LayoutOrder = nextOrder(),
+				LayoutOrder = nextOrderFn(),
 				Size = UDim2.new(1, 0, 0, 42),
 				BackgroundColor3 = T.ElementBg,
 				BackgroundTransparency = 0.20,
 				ClipsDescendants = true,
 				ZIndex = 13,
-				Parent = page,
+				Parent = targetParent,
 			}, {
 				Util.Corner(nil, 9),
 			})
@@ -4567,7 +4827,145 @@ function Khub:CreateWindow(opts)
 				Get = function() return currentColor end,
 			}
 		end
-		TabObj.AddColorPicker = TabObj.CreateColorPicker
+		targetApi.AddColorPicker = targetApi.CreateColorPicker
+			return targetApi
+		end
+
+		local fullApi = {}
+		attachControls(fullApi, page, nextOrder)
+
+		local activeSplitRow = nil
+		local leftCol = nil
+		local rightCol = nil
+		local leftOrder = 0
+		local rightOrder = 0
+		local leftApi = nil
+		local rightApi = nil
+
+		local function ensureSplit()
+			if activeSplitRow and activeSplitRow.Parent then
+				return
+			end
+			activeSplitRow = Util.Create("Frame", {
+				LayoutOrder = nextOrder(),
+				Size = UDim2.new(1, 0, 0, 0),
+				BackgroundTransparency = 1,
+				ZIndex = 12,
+				Parent = page,
+			})
+			leftCol = Util.Create("Frame", {
+				Position = UDim2.fromOffset(0, 0),
+				Size = UDim2.new(0.5, -4, 0, 0),
+				AutomaticSize = Enum.AutomaticSize.Y,
+				BackgroundTransparency = 1,
+				ZIndex = 12,
+				Parent = activeSplitRow,
+			})
+			rightCol = Util.Create("Frame", {
+				Position = UDim2.new(0.5, 4, 0, 0),
+				Size = UDim2.new(0.5, -4, 0, 0),
+				AutomaticSize = Enum.AutomaticSize.Y,
+				BackgroundTransparency = 1,
+				ZIndex = 12,
+				Parent = activeSplitRow,
+			})
+			local lLay = Util.Create("UIListLayout", {
+				SortOrder = Enum.SortOrder.LayoutOrder,
+				Padding = UDim.new(0, 7),
+				Parent = leftCol,
+			})
+			local rLay = Util.Create("UIListLayout", {
+				SortOrder = Enum.SortOrder.LayoutOrder,
+				Padding = UDim.new(0, 7),
+				Parent = rightCol,
+			})
+			local function syncSplitH()
+				if activeSplitRow and activeSplitRow.Parent then
+					activeSplitRow.Size = UDim2.new(1, 0, 0, math.max(lLay.AbsoluteContentSize.Y, rLay.AbsoluteContentSize.Y))
+				end
+			end
+			Util.TrackConn(lLay:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(syncSplitH))
+			Util.TrackConn(rLay:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(syncSplitH))
+
+			leftApi = attachControls({}, leftCol, function()
+				leftOrder = leftOrder + 1
+				return leftOrder
+			end)
+			rightApi = attachControls({}, rightCol, function()
+				rightOrder = rightOrder + 1
+				return rightOrder
+			end)
+		end
+
+		local function makeSideProxy(sideName)
+			local proxy = {}
+			local methodNames = {
+				"CreateSection", "AddSection",
+				"CreateDivider", "AddDivider",
+				"CreateLabel", "AddLabel",
+				"CreateParagraph", "AddParagraph",
+				"CreateButton", "AddButton",
+				"CreateToggle", "AddToggle",
+				"CreateSlider", "AddSlider",
+				"CreateDropdown", "AddDropdown",
+				"CreateInput", "AddInput",
+				"CreateKeybind", "AddKeybind",
+				"CreateColorPicker", "AddColorPicker",
+			}
+			for _, mName in ipairs(methodNames) do
+				proxy[mName] = function(_, ...)
+					ensureSplit()
+					local colApi = (sideName == "Left") and leftApi or rightApi
+					return colApi[mName](colApi, ...)
+				end
+			end
+			return proxy
+		end
+
+		TabObj.Left = makeSideProxy("Left")
+		TabObj.Right = makeSideProxy("Right")
+
+		function TabObj:CreateColumnRow()
+			activeSplitRow = nil
+			ensureSplit()
+			return TabObj.Left, TabObj.Right
+		end
+
+		local autoSideToggle = false
+		local defaultTwoCol = (tonumber(tOpts.Columns) == 2)
+		local mainMethods = {
+			"CreateSection", "AddSection",
+			"CreateDivider", "AddDivider",
+			"CreateLabel", "AddLabel",
+			"CreateParagraph", "AddParagraph",
+			"CreateButton", "AddButton",
+			"CreateToggle", "AddToggle",
+			"CreateSlider", "AddSlider",
+			"CreateDropdown", "AddDropdown",
+			"CreateInput", "AddInput",
+			"CreateKeybind", "AddKeybind",
+			"CreateColorPicker", "AddColorPicker",
+		}
+		for _, mName in ipairs(mainMethods) do
+			TabObj[mName] = function(_, arg1, ...)
+				local side = type(arg1) == "table" and (arg1.Column or arg1.Side) or nil
+				if side == "Left" or side == "left" then
+					ensureSplit()
+					return leftApi[mName](leftApi, arg1, ...)
+				elseif side == "Right" or side == "right" then
+					ensureSplit()
+					return rightApi[mName](rightApi, arg1, ...)
+				elseif defaultTwoCol and mName ~= "CreateDivider" and mName ~= "AddDivider" and mName ~= "CreateParagraph" and mName ~= "AddParagraph" then
+					ensureSplit()
+					autoSideToggle = not autoSideToggle
+					local target = autoSideToggle and leftApi or rightApi
+					return target[mName](target, arg1, ...)
+				end
+				activeSplitRow = nil
+				return fullApi[mName](fullApi, arg1, ...)
+			end
+		end
+
 
 		return TabObj
 	end
@@ -4755,8 +5153,12 @@ function Khub:CreateWindow(opts)
 			Util.Corner(nil, 10),
 		})
 		Util.BindTheme(ownerCard, "BackgroundColor3", "CardBg")
-		local ownerStroke = Util.Stroke(ownerCard, T.Accent, 1, 0.5)
+		local ownerStroke = Util.Stroke(ownerCard, T.Accent, 1.2, 0.35)
 		Util.BindTheme(ownerStroke, "Color", "Accent")
+		local ownerGlow = Util.Gradient(ownerCard, T.AccentSoft, T.CardBg, 15)
+		Util.BindTheme(ownerGlow, "Color", "AccentSoft", function(c1, th)
+			return formatColorSeq(c1, th.CardBg)
+		end)
 
 		local ownerBadge = Util.Create("Frame", {
 			AnchorPoint = Vector2.new(0, 0.5),
@@ -4917,6 +5319,7 @@ function Khub:CreateWindow(opts)
 			Util.BindTheme(cpStroke, "Color", "Accent")
 
 			Util.TrackConn(cpBtn.MouseButton1Click:Connect(function()
+				Util.SpawnRipple(cpBtn, T.Accent)
 				local ok = Util.CopyClipboard(lk.Url or "")
 				Khub:Island(tostring(lk.Title or "Link"), ok and "Copied to clipboard!" or tostring(lk.Url or ""), ok and "Success" or "Info", 3)
 				Khub:Notify({
@@ -4946,13 +5349,15 @@ function Khub:CreateWindow(opts)
 			Position = UDim2.new(0, 10, 0.5, 0),
 			Size = UDim2.fromOffset(72, 72),
 			BackgroundColor3 = T.InputBg,
-			Image = LocalPlayer and ("rbxthumb://type=AvatarBust&id=" .. tostring(LocalPlayer.UserId) .. "&w=150&h=150") or "",
+			BackgroundTransparency = 0.25,
+			Image = LocalPlayer and ("rbxthumb://type=Avatar&id=" .. tostring(LocalPlayer.UserId) .. "&w=180&h=180") or "",
 			ZIndex = 14,
 			Parent = avatarCard,
 		}, {
 			Util.Corner(nil, 10),
 		})
-		Util.Stroke(bustImg, T.Stroke, 1, 0.3)
+		local bustStroke = Util.Stroke(bustImg, T.Accent, 1.1, 0.4)
+		Util.BindTheme(bustStroke, "Color", "Accent")
 
 		Util.Create("TextLabel", {
 			Position = UDim2.new(0, 94, 0, 16),
@@ -5013,10 +5418,12 @@ function Khub:CreateWindow(opts)
 		Util.BindTheme(avIc, "ImageColor3", "Accent")
 
 		Util.TrackConn(avActionBtn.MouseButton1Click:Connect(function()
+			Util.SpawnRipple(avActionBtn, T.Accent)
+			Khub:Island("Avatar Verified", "@" .. (LocalPlayer and LocalPlayer.Name or "player") .. " â€¢ " .. Util.GetExecutorName(), "Success", 3)
 			Khub:Notify({
 				Title = "Profile Verified",
 				Content = "@" .. (LocalPlayer and LocalPlayer.Name or "player") .. " â€¢ Executor: " .. Util.GetExecutorName(),
-				Type = "Info",
+				Type = "Success",
 				Duration = 3.5,
 			})
 		end))
@@ -5276,6 +5683,7 @@ function Khub:CreateWindow(opts)
 
 	local function finishInit()
 		floatOrb.Visible = showFloatOrb
+		islandFrame.Position = UDim2.new(0.5, 0, 0, 10)
 		setMenuOpen(true)
 		local hideHint = isTouchOnly and "tap orb = hide" or ((Khub._ToggleKey and Khub._ToggleKey.Name or "RightShift") .. " = hide")
 		Khub:Notify({
