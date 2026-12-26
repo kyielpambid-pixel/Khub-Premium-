@@ -7,24 +7,33 @@
   ██║  ██╗██████╔╝╚██████╔╝██████╔╝
   ╚═╝  ╚═╝╚═════╝  ╚═════╝ ╚═════╝
 ════════════════════════════════════════════════════════════════════════
-  khub · floating window UI kit for Roblox                     v1.0.0
+  khub · floating window UI kit for Roblox                     v2.0.0
 ────────────────────────────────────────────────────────────────────────
   ZERO FEATURES BY DESIGN — this file is a UI framework / template.
 
-  Every window ("tab") built with khub.makePanel automatically:
+  v2 changes
+    • NO CanvasGroup anywhere (it renders as an invisible "ghost"
+      window on many mobile executors). Plain Frames only — panels
+      now render correctly everywhere.
+    • Compact video-exact header: small letterspaced title + dark
+      [ - ] button + solid red [ X ] button, like the reference video.
+    • Demo scene (TIMING / ACTIVE TOGGLES / ROTATION STEPS / CONFIGS)
+      that recreates the video layout — built ONLY when this file
+      runs standalone. If another script creates panels within 2.5s
+      (loader pattern), the demo is skipped automatically.
+      Force-skip: set  _G.KHUB_NO_DEMO = true  before loadstring.
 
+  LOADER PATTERN (feature scripts on GitHub)
+      loadstring(game:HttpGet("YOUR_RAW_URL"))()
+      local khub = _G.khub
+      khub.makePanel({ title = "speed", ... })
+    Full guide: AI_INSTRUCTIONS.md
+
+  Every window ("tab") built with khub.makePanel automatically:
     • drags by its header
     • floats with a soft 3D tilt + bob animation
-    • has  [ - ]  and  [ X ]  buttons in its header
-        - both close the window and leave a small floating gold
-          icon chip on screen (exactly like the reference video)
-        - click the chip to open the window again
-
-  HOW TO USE
-    Paste the whole file into your executor and execute.
-    A clearly-marked EXAMPLE tab appears (demo only, delete it).
-    Add real tabs at the "ADD YOUR TABS BELOW" marker at the bottom.
-    AI agents: read AI_INSTRUCTIONS.md before writing any code.
+    • has  [ - ]  and  [ X ]  buttons — closing leaves a floating
+      gold icon chip; click the chip to open the window again
 
   Palette: khub premium gold (hideyourfiles.netlify.app)
 ════════════════════════════════════════════════════════════════════════
@@ -88,30 +97,6 @@ local function mk(class, props, parent)
   return inst
 end
 
--- CanvasGroup with graceful fallback on old clients
-local function newGroup(props, parent)
-  local inst
-  local ok = pcall(function() inst = Instance.new("CanvasGroup") end)
-  if not ok or not inst then inst = Instance.new("Frame") end
-  if props then
-    for k, v in pairs(props) do inst[k] = v end
-  end
-  if parent then inst.Parent = parent end
-  return inst
-end
-
-local function setFade(inst, v)
-  if inst:IsA("CanvasGroup") then inst.GroupTransparency = v else inst.BackgroundTransparency = v end
-end
-
-local function fadeTo(inst, v, info)
-  local prop = "GroupTransparency"
-  if not inst:IsA("CanvasGroup") then prop = "BackgroundTransparency" end
-  local tw = TweenService:Create(inst, info or TweenInfo.new(0.25), { [prop] = v })
-  tw:Play()
-  return tw
-end
-
 local function ti(d, style, dir)
   return TweenInfo.new(d, style or Enum.Easing.Quad, dir or Enum.Easing.Out)
 end
@@ -138,7 +123,7 @@ local function stroke(inst, color, th, transparency)
   }, inst)
 end
 
--- "Example Tab" -> "E X A M P L E   T A B" (section/subtitle styling)
+-- "timing" -> "T I M I N G"   (video-style section/window titles)
 local function spaced(s)
   s = string.upper(s or "")
   local acc = {}
@@ -168,7 +153,7 @@ pcall(function()
 end)
 gui.Parent = guiParent
 
--- ▸ CORE · toast (bottom pill feedback) ──────────────────────────────
+-- ▸ CORE · toast (bottom pill feedback — plain Frame, no CanvasGroup) ─
 local toastHolder = mk("Frame", {
   Name = "Toasts",
   BackgroundTransparency = 1,
@@ -190,25 +175,33 @@ local TOAST_COLOR = { good = PAL.good, bad = PAL.bad, gold = PAL.gold }
 local function toast(msg, kind)
   kind = kind or "gold"
   local accent = TOAST_COLOR[kind] or PAL.gold
-  local pill = newGroup({
+  local pill = mk("Frame", {
     Name = "Toast",
     BackgroundColor3 = PAL.panel,
+    BackgroundTransparency = 1,
     Size = UDim2.new(0, math.clamp(150 + string.len(msg) * 7, 170, 440), 0, 36),
     ZIndex = 101,
   }, toastHolder)
-  setFade(pill, 1)
   vertGrad(pill, PAL.panelA, PAL.panelB)
   round(pill, 999)
   stroke(pill, PAL.gold, 1, 0.55)
 
-  local dot = mk("Frame", { BackgroundColor3 = accent, Size = UDim2.fromOffset(8, 8), Position = UDim2.new(0, 14, 0.5, -4), ZIndex = 102 }, pill)
+  local dot = mk("Frame", {
+    BackgroundColor3 = accent,
+    BackgroundTransparency = 1,
+    Size = UDim2.fromOffset(8, 8),
+    Position = UDim2.new(0, 14, 0.5, -4),
+    ZIndex = 102,
+  }, pill)
   round(dot, 999)
-  mk("TextLabel", {
+
+  local lbl = mk("TextLabel", {
     BackgroundTransparency = 1,
     Font = FONT.med,
     Text = tostring(msg),
     TextSize = 12,
     TextColor3 = PAL.cream,
+    TextTransparency = 1,
     TextXAlignment = Enum.TextXAlignment.Left,
     Position = UDim2.new(0, 30, 0, 0),
     Size = UDim2.new(1, -40, 1, 0),
@@ -217,17 +210,19 @@ local function toast(msg, kind)
   }, pill)
 
   task.spawn(function()
-    fadeTo(pill, 0, TweenInfo.new(0.25))
+    TweenService:Create(pill, ti(0.25), { BackgroundTransparency = 0 }):Play()
+    TweenService:Create(dot, ti(0.25), { BackgroundTransparency = 0 }):Play()
+    TweenService:Create(lbl, ti(0.25), { TextTransparency = 0 }):Play()
     task.wait(2.2)
-    fadeTo(pill, 1, TweenInfo.new(0.3))
+    TweenService:Create(pill, ti(0.3), { BackgroundTransparency = 1 }):Play()
+    TweenService:Create(dot, ti(0.3), { BackgroundTransparency = 1 }):Play()
+    TweenService:Create(lbl, ti(0.3), { TextTransparency = 1 }):Play()
     task.wait(0.32)
     pill:Destroy()
   end)
 end
 
 -- ▸ CORE · floating registry + 3D bob loop ───────────────────────────
--- every panel and icon chip registers here; RenderStepped applies the
--- signature gentle tilt/bob so the whole UI "floats" like the video.
 local floaters = {}
 local bobT = 0
 
@@ -240,6 +235,9 @@ RunService.RenderStepped:Connect(function(dt)
     end
   end
 end)
+
+-- panel registry (lets the demo scene detect loader-created panels)
+local panelRegistry = { count = 0 }
 
 -- ▸ CORE · drag (header based) ───────────────────────────────────────
 local function makeDraggable(rec, handle)
@@ -289,10 +287,8 @@ local function spawnIcon(rec)
     rec.icon.Container.Position = rec.container.Position
     rec.icon.Container.Visible = true
     rec.icon.Scale.Scale = 0.4
-    setFade(rec.icon.Card, 1)
     task.spawn(function()
       TweenService:Create(rec.icon.Scale, ti(0.28, Enum.Easing.Back, Enum.Easing.Out), { Scale = 1 }):Play()
-      fadeTo(rec.icon.Card, 0, TweenInfo.new(0.2))
     end)
     return
   end
@@ -306,7 +302,7 @@ local function spawnIcon(rec)
     ZIndex = 50,
   }, gui)
 
-  local card = newGroup({ Name = "Card", BackgroundColor3 = PAL.panel, Size = UDim2.new(1, 0, 1, 0) }, con)
+  local card = mk("Frame", { Name = "Card", BackgroundColor3 = PAL.panel, Size = UDim2.new(1, 0, 1, 0) }, con)
   vertGrad(card, PAL.panelA, PAL.panelB)
   round(card, 14)
   local st = stroke(card, PAL.gold, 1, 0.45)
@@ -384,23 +380,22 @@ local function spawnIcon(rec)
 
   -- pop-in
   scale.Scale = 0.4
-  setFade(card, 1)
   task.spawn(function()
     TweenService:Create(scale, ti(0.28, Enum.Easing.Back, Enum.Easing.Out), { Scale = 1 }):Play()
-    fadeTo(card, 0, TweenInfo.new(0.2))
   end)
 end
 
 -- ▸ WINDOW FACTORY · khub.makePanel(cfg) ─────────────────────────────
 --[[
   cfg = {
-    title    = "khub",                        header title (gold gradient)
-    subtitle = "example tab",                 small letter-spaced subtitle
-    size     = UDim2.fromOffset(300, 430),    window size
-    position = UDim2.fromScale(0.5, 0.44),    screen anchor position
-    rot      = -3,                            base 3D tilt in degrees
-    status   = { text = "working", color = PAL.good },  optional pulse dot
-    onOpen / onMinimize / onClose = function() end,      callbacks
+    title    = "timing",                      -- compact letterspaced header
+    subtitle = "movement",                    -- optional small subtitle
+    size     = UDim2.fromOffset(270, 230),
+    position = UDim2.fromScale(0.3, 0.4),
+    rot      = -3,                            -- base 3D tilt in degrees
+    status   = { text = "working", color = PAL.good },  -- optional pulse dot
+    footer   = "small hint pinned at the bottom",       -- optional
+    onOpen / onMinimize / onClose = function() end,      -- callbacks
   }
 
   returns rec:
@@ -411,6 +406,7 @@ end
 ]]
 local function makePanel(cfg)
   cfg = cfg or {}
+  panelRegistry.count = panelRegistry.count + 1
 
   local rec = {}
   rec.cfg      = cfg
@@ -420,8 +416,8 @@ local function makePanel(cfg)
   rec.phase    = (#floaters) * 1.7
   rec.icon     = nil
 
-  local size = cfg.size or UDim2.fromOffset(300, 430)
-  local pos  = cfg.position or UDim2.fromScale(0.5, 0.44)
+  local size = cfg.size or UDim2.fromOffset(270, 230)
+  local pos  = cfg.position or UDim2.fromScale(0.5, 0.42)
 
   rec.container = mk("Frame", {
     Name = "khubPanel_" .. (cfg.title or "tab"),
@@ -445,58 +441,73 @@ local function makePanel(cfg)
     Position = UDim2.new(0, -35, 0, -35),
   }, rec.container)
 
-  rec.card = newGroup({ Name = "Card", BackgroundColor3 = PAL.panel, Size = UDim2.new(1, 0, 1, 0) }, rec.container)
+  -- plain Frame card — NO CanvasGroup (ghost bug on mobile executors)
+  rec.card = mk("Frame", { Name = "Card", BackgroundColor3 = PAL.panel, Size = UDim2.new(1, 0, 1, 0) }, rec.container)
   vertGrad(rec.card, PAL.panelA, PAL.panelB)
-  round(rec.card, 18)
-  stroke(rec.card, PAL.gold, 1, 0.55)
+  round(rec.card, 16)
+  stroke(rec.card, PAL.gold, 1, 0.5)
   rec.scale = mk("UIScale", { Scale = 1 }, rec.card)
 
-  -- ── header (drag area left, window buttons right) ──
-  rec.header = mk("Frame", { Name = "Header", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 52) }, rec.card)
+  -- ── compact header (video style): spaced title left, - / X right ──
+  rec.header = mk("Frame", { Name = "Header", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 44) }, rec.card)
 
   local dragBtn = mk("TextButton", {
     Name = "Drag",
     BackgroundTransparency = 1,
     Text = "",
-    Size = UDim2.new(1, -104, 1, 0),
+    Size = UDim2.new(1, -100, 1, 0),
     AutoButtonColor = false,
   }, rec.header)
 
-  local titleLabel = mk("TextLabel", {
-    Name = "Title",
-    BackgroundTransparency = 1,
-    Font = FONT.black,
-    Text = cfg.title or "khub",
-    TextSize = 20,
-    TextColor3 = PAL.cream,
-    TextXAlignment = Enum.TextXAlignment.Left,
-    Position = UDim2.new(0, 16, 0, 9),
-    Size = UDim2.new(0, 170, 0, 22),
-  }, rec.header)
-  goldGrad(titleLabel)
-
   if cfg.subtitle and cfg.subtitle ~= "" then
+    mk("TextLabel", {
+      Name = "Title",
+      BackgroundTransparency = 1,
+      Font = FONT.bold,
+      Text = spaced(cfg.title),
+      TextSize = 12,
+      TextColor3 = PAL.cream,
+      TextXAlignment = Enum.TextXAlignment.Left,
+      Position = UDim2.new(0, 14, 0, 7),
+      Size = UDim2.new(1, -130, 0, 16),
+      TextTruncate = Enum.TextTruncate.AtEnd,
+    }, rec.header)
     mk("TextLabel", {
       Name = "Subtitle",
       BackgroundTransparency = 1,
       Font = FONT.med,
       Text = spaced(cfg.subtitle),
-      TextSize = 9,
+      TextSize = 8,
       TextColor3 = PAL.muted,
-      TextTransparency = 0.2,
+      TextTransparency = 0.25,
       TextXAlignment = Enum.TextXAlignment.Left,
-      Position = UDim2.new(0, 17, 0, 30),
-      Size = UDim2.new(0, 220, 0, 12),
+      Position = UDim2.new(0, 15, 0, 25),
+      Size = UDim2.new(1, -130, 0, 11),
+      TextTruncate = Enum.TextTruncate.AtEnd,
+    }, rec.header)
+  else
+    mk("TextLabel", {
+      Name = "Title",
+      BackgroundTransparency = 1,
+      Font = FONT.bold,
+      Text = spaced(cfg.title),
+      TextSize = 12,
+      TextColor3 = PAL.cream,
+      TextXAlignment = Enum.TextXAlignment.Left,
+      TextYAlignment = Enum.TextYAlignment.Center,
+      Position = UDim2.new(0, 14, 0, 0),
+      Size = UDim2.new(1, -130, 1, 0),
+      TextTruncate = Enum.TextTruncate.AtEnd,
     }, rec.header)
   end
 
-  -- optional pulsing status dot (e.g. "working" / "demo")
+  -- optional pulsing status dot
   if cfg.status then
     local dot = mk("Frame", {
       Name = "StatusDot",
       BackgroundColor3 = cfg.status.color or PAL.good,
       Size = UDim2.fromOffset(8, 8),
-      Position = UDim2.new(1, -108, 0.5, -4),
+      Position = UDim2.new(1, -110, 0.5, -4),
     }, rec.header)
     round(dot, 999)
     mk("TextLabel", {
@@ -506,7 +517,7 @@ local function makePanel(cfg)
       TextSize = 8,
       TextColor3 = PAL.muted,
       TextXAlignment = Enum.TextXAlignment.Right,
-      Position = UDim2.new(1, -178, 0.5, -6),
+      Position = UDim2.new(1, -180, 0.5, -6),
       Size = UDim2.new(0, 64, 0, 12),
     }, rec.header)
     task.spawn(function()
@@ -522,26 +533,33 @@ local function makePanel(cfg)
     end)
   end
 
-  -- window buttons:  [ - ] minimize   [ X ] close
-  local function headBtn(txt, xOff)
-    local b = mk("TextButton", {
-      Name = "Btn" .. txt,
-      BackgroundColor3 = PAL.inset,
-      Text = txt,
-      Font = FONT.bold,
-      TextSize = 12,
-      TextColor3 = PAL.muted,
-      Size = UDim2.fromOffset(26, 26),
-      Position = UDim2.new(1, xOff, 0.5, -13),
-      AutoButtonColor = false,
-    }, rec.header)
-    round(b, 999)
-    stroke(b, PAL.gold, 1, 0.75)
-    return b
-  end
+  -- window buttons: dark [ - ]  +  solid red [ X ] (video-exact)
+  local btnMin = mk("TextButton", {
+    Name = "BtnMin",
+    BackgroundColor3 = PAL.inset,
+    Text = "-",
+    Font = FONT.bold,
+    TextSize = 12,
+    TextColor3 = PAL.muted,
+    Size = UDim2.fromOffset(24, 24),
+    Position = UDim2.new(1, -64, 0.5, -12),
+    AutoButtonColor = false,
+  }, rec.header)
+  round(btnMin, 999)
+  stroke(btnMin, PAL.gold, 1, 0.75)
 
-  local btnMin = headBtn("-", -34)
-  local btnX   = headBtn("X", -64)
+  local btnX = mk("TextButton", {
+    Name = "BtnX",
+    BackgroundColor3 = PAL.bad,
+    Text = "X",
+    Font = FONT.bold,
+    TextSize = 11,
+    TextColor3 = PAL.cream,
+    Size = UDim2.fromOffset(24, 24),
+    Position = UDim2.new(1, -34, 0.5, -12),
+    AutoButtonColor = false,
+  }, rec.header)
+  round(btnX, 999)
 
   btnMin.MouseEnter:Connect(function()
     TweenService:Create(btnMin, ti(0.15), { BackgroundColor3 = PAL.goldDim, TextColor3 = PAL.gold }):Play()
@@ -550,20 +568,38 @@ local function makePanel(cfg)
     TweenService:Create(btnMin, ti(0.2), { BackgroundColor3 = PAL.inset, TextColor3 = PAL.muted }):Play()
   end)
   btnX.MouseEnter:Connect(function()
-    TweenService:Create(btnX, ti(0.15), { BackgroundColor3 = PAL.badDim, TextColor3 = PAL.bad }):Play()
+    TweenService:Create(btnX, ti(0.15), { BackgroundColor3 = Color3.fromRGB(198, 92, 74) }):Play()
   end)
   btnX.MouseLeave:Connect(function()
-    TweenService:Create(btnX, ti(0.2), { BackgroundColor3 = PAL.inset, TextColor3 = PAL.muted }):Play()
+    TweenService:Create(btnX, ti(0.2), { BackgroundColor3 = PAL.bad }):Play()
   end)
 
   -- ── body (content host) ──
   rec.body = mk("Frame", {
     Name = "Body",
     BackgroundTransparency = 1,
-    Position = UDim2.new(0, 0, 0, 52),
-    Size = UDim2.new(1, 0, 1, -52),
+    Position = UDim2.new(0, 0, 0, 44),
+    Size = UDim2.new(1, 0, 1, -44),
     ClipsDescendants = true,
   }, rec.card)
+
+  -- optional footer hint pinned to the bottom
+  if cfg.footer then
+    mk("TextLabel", {
+      Name = "Footer",
+      BackgroundTransparency = 1,
+      Font = FONT.med,
+      Text = tostring(cfg.footer),
+      TextSize = 9,
+      TextColor3 = PAL.muted,
+      TextTransparency = 0.2,
+      TextXAlignment = Enum.TextXAlignment.Center,
+      AnchorPoint = Vector2.new(0.5, 1),
+      Position = UDim2.new(0.5, 0, 1, -5),
+      Size = UDim2.new(1, -24, 0, 14),
+      TextTruncate = Enum.TextTruncate.AtEnd,
+    }, rec.card)
+  end
 
   -- ── behaviors ──
   rec.minimize = function()
@@ -571,7 +607,6 @@ local function makePanel(cfg)
     rec.minimized = true
     spawnIcon(rec)
     task.spawn(function()
-      fadeTo(rec.card, 1, TweenInfo.new(0.18))
       local tw = TweenService:Create(rec.scale, ti(0.2, Enum.Easing.Quint, Enum.Easing.In), { Scale = 0.5 })
       tw:Play()
       tw.Completed:Wait()
@@ -586,10 +621,8 @@ local function makePanel(cfg)
     hideIcon(rec)
     rec.container.Visible = true
     rec.scale.Scale = 0.55
-    setFade(rec.card, 1)
     task.spawn(function()
       TweenService:Create(rec.scale, ti(0.3, Enum.Easing.Back, Enum.Easing.Out), { Scale = 1 }):Play()
-      fadeTo(rec.card, 0, TweenInfo.new(0.28))
     end)
     if cfg.onOpen then pcall(cfg.onOpen) end
   end
@@ -613,13 +646,11 @@ local function makePanel(cfg)
     alive = true,
   })
 
-  -- entrance animation
+  -- entrance animation (scale only — safe on every executor)
   rec.scale.Scale = 0.6
-  setFade(rec.card, 1)
   task.spawn(function()
-    task.wait(0.05)
+    task.wait(0.03)
     TweenService:Create(rec.scale, ti(0.35, Enum.Easing.Back, Enum.Easing.Out), { Scale = 1 }):Play()
-    fadeTo(rec.card, 0, TweenInfo.new(0.3))
   end)
 
   return rec
@@ -630,7 +661,7 @@ end
 -- at the bottom. They ONLY build UI — feature logic lives in your
 -- callbacks. See AI_INSTRUCTIONS.md for the full reference.
 
--- section label ("toggles" -> "T O G G L E S")
+-- section label ("timing" -> "T I M I N G")
 local function section(parent, text)
   return mk("TextLabel", {
     BackgroundTransparency = 1,
@@ -653,11 +684,11 @@ local function divider(parent)
 end
 
 -- scrollable list host inside a panel body
--- usage: local c = khub.content(panel, 16, 14, 10)
+-- usage: local c = khub.content(panel, 14, 10, 8)
 local function content(panel, padX, padY, gap)
-  padX = padX or 16
-  padY = padY or 12
-  gap = gap or 10
+  padX = padX or 14
+  padY = padY or 10
+  gap = gap or 8
   local scroll = mk("ScrollingFrame", {
     Name = "Content",
     BackgroundTransparency = 1,
@@ -733,17 +764,15 @@ end
 
 -- number stepper ( - [value] + , editable box )
 -- khub.stepper{ parent, label, value, min, max, step, fmt, onChange }
+-- opts.compact = true -> inline mini layout that fits inside table
+--                        cells (khub.cells):  [ - ] [ 0.11 ] [ + ]
 local function stepper(opts)
-  local row = mk("Frame", { Name = "Stepper_" .. (opts.label or ""), BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 30) }, opts.parent)
-  mk("TextLabel", {
+  local compact = opts.compact and true or false
+  local row = mk("Frame", {
+    Name = "Stepper_" .. (opts.label or ""),
     BackgroundTransparency = 1,
-    Font = FONT.med,
-    Text = opts.label or "value",
-    TextSize = 12,
-    TextColor3 = PAL.cream,
-    TextXAlignment = Enum.TextXAlignment.Left,
-    Size = UDim2.new(1, -130, 1, 0),
-  }, row)
+    Size = UDim2.new(1, 0, 0, compact and 26 or 30),
+  }, opts.parent)
 
   local value = opts.value or 0
   local minv = opts.min or 0
@@ -751,14 +780,66 @@ local function stepper(opts)
   local stepv = opts.step or 0.05
   local fmt = opts.fmt or function(v) return string.format("%.2f", v) end
 
-  local boxBg = mk("Frame", { BackgroundColor3 = PAL.inset, Size = UDim2.fromOffset(64, 24), Position = UDim2.new(1, -120, 0.5, -12) }, row)
-  round(boxBg, 8)
-  stroke(boxBg, PAL.gold, 1, 0.75)
-  local box = mk("TextBox", {
+  local boxW = compact and 48 or 64
+  local boxBg, box, minus, plus
+
+  if compact then
+    minus = mk("TextButton", {
+      BackgroundColor3 = PAL.inset, Text = "-", Font = FONT.bold, TextSize = 11,
+      TextColor3 = PAL.gold, Size = UDim2.fromOffset(22, 24),
+      Position = UDim2.new(0, 0, 0.5, -12), AutoButtonColor = false,
+    }, row)
+    round(minus, 8)
+    stroke(minus, PAL.gold, 1, 0.75)
+
+    boxBg = mk("Frame", { BackgroundColor3 = PAL.inset, Size = UDim2.fromOffset(boxW, 24), Position = UDim2.new(0, 24, 0.5, -12) }, row)
+    round(boxBg, 8)
+    stroke(boxBg, PAL.gold, 1, 0.75)
+
+    plus = mk("TextButton", {
+      BackgroundColor3 = PAL.inset, Text = "+", Font = FONT.bold, TextSize = 11,
+      TextColor3 = PAL.gold, Size = UDim2.fromOffset(22, 24),
+      Position = UDim2.new(0, 24 + boxW + 2, 0.5, -12), AutoButtonColor = false,
+    }, row)
+    round(plus, 8)
+    stroke(plus, PAL.gold, 1, 0.75)
+  else
+    mk("TextLabel", {
+      BackgroundTransparency = 1,
+      Font = FONT.med,
+      Text = opts.label or "value",
+      TextSize = 12,
+      TextColor3 = PAL.cream,
+      TextXAlignment = Enum.TextXAlignment.Left,
+      Size = UDim2.new(1, -130, 1, 0),
+    }, row)
+
+    boxBg = mk("Frame", { BackgroundColor3 = PAL.inset, Size = UDim2.fromOffset(boxW, 24), Position = UDim2.new(1, -120, 0.5, -12) }, row)
+    round(boxBg, 8)
+    stroke(boxBg, PAL.gold, 1, 0.75)
+
+    minus = mk("TextButton", {
+      BackgroundColor3 = PAL.inset, Text = "-", Font = FONT.bold, TextSize = 12,
+      TextColor3 = PAL.gold, Size = UDim2.fromOffset(24, 24),
+      Position = UDim2.new(1, -24, 0.5, -12), AutoButtonColor = false,
+    }, row)
+    round(minus, 8)
+    stroke(minus, PAL.gold, 1, 0.75)
+
+    plus = mk("TextButton", {
+      BackgroundColor3 = PAL.inset, Text = "+", Font = FONT.bold, TextSize = 12,
+      TextColor3 = PAL.gold, Size = UDim2.fromOffset(24, 24),
+      Position = UDim2.new(1, -52, 0.5, -12), AutoButtonColor = false,
+    }, row)
+    round(plus, 8)
+    stroke(plus, PAL.gold, 1, 0.75)
+  end
+
+  box = mk("TextBox", {
     BackgroundTransparency = 1,
     Size = UDim2.new(1, 0, 1, 0),
     Font = FONT.code,
-    TextSize = 12,
+    TextSize = 11,
     TextColor3 = PAL.cream,
     Text = fmt(value),
     ClearTextOnFocus = false,
@@ -775,30 +856,17 @@ local function stepper(opts)
     if enter then set(box.Text, true) else box.Text = fmt(value) end
   end)
 
-  local function arrow(txt, xOff)
-    local b = mk("TextButton", {
-      BackgroundColor3 = PAL.inset,
-      Text = txt,
-      Font = FONT.bold,
-      TextSize = 12,
-      TextColor3 = PAL.gold,
-      Size = UDim2.fromOffset(24, 24),
-      Position = UDim2.new(1, xOff, 0.5, -12),
-      AutoButtonColor = false,
-    }, row)
-    round(b, 8)
-    stroke(b, PAL.gold, 1, 0.75)
-    b.MouseEnter:Connect(function()
-      TweenService:Create(b, ti(0.12), { BackgroundColor3 = PAL.goldDim }):Play()
+  local function hover(btn)
+    btn.MouseEnter:Connect(function()
+      TweenService:Create(btn, ti(0.12), { BackgroundColor3 = PAL.goldDim }):Play()
     end)
-    b.MouseLeave:Connect(function()
-      TweenService:Create(b, ti(0.15), { BackgroundColor3 = PAL.inset }):Play()
+    btn.MouseLeave:Connect(function()
+      TweenService:Create(btn, ti(0.15), { BackgroundColor3 = PAL.inset }):Play()
     end)
-    return b
   end
+  hover(minus)
+  hover(plus)
 
-  local minus = arrow("-", -24)
-  local plus  = arrow("+", -52)
   minus.Activated:Connect(function() set(value - stepv, true) end)
   plus.Activated:Connect(function()  set(value + stepv, true) end)
 
@@ -1044,131 +1112,282 @@ end
 
 -- ▸ NAMESPACE ────────────────────────────────────────────────────────
 local khub = {
-  version   = "1.0.0",
-  PAL       = PAL,
-  FONT      = FONT,
-  gui       = gui,
+  version     = "2.0.0",
+  PAL         = PAL,
+  FONT        = FONT,
+  gui         = gui,
   -- factories
-  makePanel = makePanel,
-  content   = content,
-  section   = section,
-  divider   = divider,
-  toggle    = toggle,
-  stepper   = stepper,
-  button    = button,
-  textbox   = textbox,
-  dropdown  = dropdown,
-  row       = row,
-  cells     = cells,
-  toast     = toast,
+  makePanel   = makePanel,
+  content     = content,
+  section     = section,
+  divider     = divider,
+  toggle      = toggle,
+  stepper     = stepper,
+  button      = button,
+  textbox     = textbox,
+  dropdown    = dropdown,
+  row         = row,
+  cells       = cells,
+  toast       = toast,
+  -- internals (read-only for feature scripts)
+  _panelCount = panelRegistry,
   -- raw helpers (advanced)
-  mk        = mk,
-  round     = round,
-  stroke    = stroke,
-  vertGrad  = vertGrad,
-  goldGrad  = goldGrad,
+  mk          = mk,
+  round       = round,
+  stroke      = stroke,
+  vertGrad    = vertGrad,
+  goldGrad    = goldGrad,
 }
 
 _G.khub = khub
 
--- ▸ EXAMPLE TAB (demo only — safe to delete) ─────────────────────────
--- This block exists purely to show every component in action.
--- It has NO real features. Delete this whole "do ... end" block and
--- add your own tabs below the marker at the bottom of the file.
-do
-  local panel = khub.makePanel({
-    title    = "khub",
-    subtitle = "example tab",
-    size     = UDim2.fromOffset(300, 430),
-    position = UDim2.fromScale(0.5, 0.44),
+-- ▸ DEMO SCENE (video-exact look, UI only — no features) ─────────────
+-- Recreates the reference-video layout: TIMING · ACTIVE TOGGLES ·
+-- ROTATION STEPS · CONFIGS panels. Every control is INERT (toast only).
+--
+-- This scene builds ONLY when this file runs standalone. If a feature
+-- script loads this file from GitHub and creates its own panels within
+-- 2.5 seconds, the demo is skipped automatically so the screen only
+-- shows the real tabs. Force-skip: set _G.KHUB_NO_DEMO = true
+-- BEFORE loadstring.
+
+local function buildDemoScene()
+  ------------------------------------------------------------------
+  -- TIMING panel (steppers, video-exact)
+  ------------------------------------------------------------------
+  local timing = khub.makePanel({
+    title    = "timing",
+    size     = UDim2.fromOffset(300, 235),
+    position = UDim2.fromScale(0.28, 0.38),
     rot      = -3,
-    status   = { text = "demo", color = khub.PAL.good },
   })
-
-  local c = khub.content(panel, 16, 14, 10)
-
-  khub.section(c, "toggles")
-  khub.toggle({
-    parent = c,
-    label  = "enabled",
-    value  = true,
-    onChange = function(v)
-      khub.toast("example toggle: " .. (v and "ON" or "OFF"), v and "good" or "bad")
-    end,
-  })
-
-  khub.divider(c)
-
-  khub.section(c, "numbers")
+  local t = khub.content(timing, 14, 10, 8)
+  khub.section(t, "timing")
   khub.stepper({
-    parent = c,
-    label  = "speed",
-    value  = 1,
-    min    = 0,
-    max    = 10,
-    step   = 0.1,
-    fmt    = function(v) return string.format("%.1fx", v) end,
-    onChange = function(v)
-      khub.toast("speed set to " .. string.format("%.1fx", v), "gold")
-    end,
+    parent = t, label = "Wait before dash (s)",
+    value = 0.25, min = 0, max = 1, step = 0.05,
+    onChange = function(v) khub.toast("wait before dash: " .. string.format("%.2fs", v), "gold") end,
+  })
+  khub.stepper({
+    parent = t, label = "Return duration (s)",
+    value = 0.06, min = 0, max = 1, step = 0.01,
+    onChange = function(v) khub.toast("return duration: " .. string.format("%.2fs", v), "gold") end,
+  })
+  khub.stepper({
+    parent = t, label = "Debounce (s)",
+    value = 0.60, min = 0, max = 2, step = 0.05,
+    onChange = function(v) khub.toast("debounce: " .. string.format("%.2fs", v), "gold") end,
+  })
+  khub.stepper({
+    parent = t, label = "Cancel after (s)",
+    value = 0.15, min = 0, max = 1, step = 0.05,
+    onChange = function(v) khub.toast("cancel after: " .. string.format("%.2fs", v), "gold") end,
   })
 
-  khub.divider(c)
-
-  khub.section(c, "input")
-  khub.textbox({
-    parent      = c,
-    label       = "name",
-    placeholder = "type something...",
-    onDone = function(text)
-      khub.toast("saved: " .. tostring(text), "gold")
-    end,
+  ------------------------------------------------------------------
+  -- ACTIVE TOGGLES panel (video-exact)
+  ------------------------------------------------------------------
+  local toggles = khub.makePanel({
+    title    = "active toggles",
+    size     = UDim2.fromOffset(260, 215),
+    position = UDim2.fromScale(0.72, 0.38),
+    rot      = 2,
+    status   = { text = "working", color = khub.PAL.good },
+    footer   = "khub demo · ui only, no features",
   })
+  local g = khub.content(toggles, 14, 10, 8)
+  khub.section(g, "main")
+  khub.toggle({
+    parent = g, label = "Enabled", value = true,
+    onChange = function(v) khub.toast("enabled: " .. (v and "ON" or "OFF"), v and "good" or "bad") end,
+  })
+  khub.toggle({
+    parent = g, label = "Dash cancel", value = true,
+    onChange = function(v) khub.toast("dash cancel: " .. (v and "ON" or "OFF"), v and "good" or "bad") end,
+  })
+  khub.toggle({
+    parent = g, label = "Toggle menu", value = false,
+    onChange = function(v) khub.toast("toggle menu: " .. (v and "ON" or "OFF"), v and "good" or "bad") end,
+  })
+
+  ------------------------------------------------------------------
+  -- ROTATION STEPS panel (table + pager, video-exact)
+  ------------------------------------------------------------------
+  local stepsPanel = khub.makePanel({
+    title    = "rotation steps",
+    size     = UDim2.fromOffset(310, 255),
+    position = UDim2.fromScale(0.30, 0.77),
+    rot      = -1,
+  })
+  local s = khub.content(stepsPanel, 14, 10, 8)
+
+  local steps = {
+    { angle = 91,  hold = 0.02 },
+    { angle = 180, hold = 0.02 },
+  }
+  local page = 1
+  local PAGE_SIZE = 3
+
+  local function renderRows()
+    -- clear everything from the previous render (the UIListLayout is
+    -- not a Frame/TextLabel, so it survives)
+    for _, child in ipairs(s:GetChildren()) do
+      if child:IsA("Frame") or child:IsA("TextLabel") then
+        child:Destroy()
+      end
+    end
+
+    -- "+ add step" gold pill, right-aligned (video style)
+    local addRow = khub.row(s, 26)
+    local addCells = khub.cells(addRow, { 1, 1.1 })
+    khub.button({
+      parent = addCells[2], text = "+ add step", kind = "gold",
+      size = UDim2.new(1, 0, 0, 26),
+      onClick = function()
+        table.insert(steps, { angle = 90, hold = 0.02 })
+        renderRows()
+        khub.toast("step added", "good")
+      end,
+    })
+
+    -- table header:  # / angle / hold / (x)
+    local head = khub.row(s, 16)
+    local hc = khub.cells(head, { 0.4, 1.1, 1.1, 0.45 })
+    khub.section(hc[1], "#")
+    khub.section(hc[2], "angle")
+    khub.section(hc[3], "hold")
+
+    local pages = math.max(1, math.ceil(#steps / PAGE_SIZE))
+    if page > pages then page = pages end
+    local first = (page - 1) * PAGE_SIZE + 1
+    local last = math.min(first + PAGE_SIZE - 1, #steps)
+
+    for idx = first, last do
+      local r = khub.row(s, 28)
+      local cl = khub.cells(r, { 0.4, 1.1, 1.1, 0.45 })
+      mk("TextLabel", {
+        BackgroundTransparency = 1,
+        Font = FONT.code,
+        Text = string.format("%02d", idx),
+        TextSize = 11,
+        TextColor3 = PAL.muted,
+        TextXAlignment = Enum.TextXAlignment.Center,
+        Size = UDim2.new(1, 0, 1, 0),
+      }, cl[1])
+      khub.stepper({
+        parent = cl[2], compact = true, value = steps[idx].angle,
+        min = 0, max = 360, step = 1,
+        fmt = function(v) return tostring(math.floor(v)) .. "deg" end,
+        onChange = function(v) steps[idx].angle = v end,
+      })
+      khub.stepper({
+        parent = cl[3], compact = true, value = steps[idx].hold,
+        min = 0, max = 1, step = 0.01,
+        fmt = function(v) return string.format("%.2f", v) end,
+        onChange = function(v) steps[idx].hold = v end,
+      })
+      khub.button({
+        parent = cl[4], text = "X", kind = "bad",
+        size = UDim2.new(1, 0, 1, 0),
+        onClick = function()
+          table.remove(steps, idx)
+          renderRows()
+          khub.toast("step removed", "bad")
+        end,
+      })
+    end
+
+    -- pager:  ‹  angles 1 / 2  ›
+    local pager = khub.row(s, 24)
+    local pc = khub.cells(pager, { 1, 1.6, 1 })
+    khub.button({
+      parent = pc[1], text = "‹", kind = "dark",
+      size = UDim2.new(1, 0, 1, 0),
+      onClick = function()
+        if page > 1 then page = page - 1; renderRows() end
+      end,
+    })
+    mk("TextLabel", {
+      BackgroundTransparency = 1,
+      Font = FONT.med,
+      Text = "angles " .. page .. " / " .. pages,
+      TextSize = 11,
+      TextColor3 = PAL.muted,
+      TextXAlignment = Enum.TextXAlignment.Center,
+      Size = UDim2.new(1, 0, 1, 0),
+    }, pc[2])
+    khub.button({
+      parent = pc[3], text = "›", kind = "dark",
+      size = UDim2.new(1, 0, 1, 0),
+      onClick = function()
+        if page < pages then page = page + 1; renderRows() end
+      end,
+    })
+  end
+
+  renderRows()
+
+  ------------------------------------------------------------------
+  -- CONFIGS panel (dropdown + name + pills + keybind, video-exact)
+  ------------------------------------------------------------------
+  local configs = khub.makePanel({
+    title    = "configs",
+    size     = UDim2.fromOffset(280, 305),
+    position = UDim2.fromScale(0.72, 0.77),
+    rot      = 2,
+  })
+  local cf = khub.content(configs, 14, 10, 8)
   khub.dropdown({
-    parent  = c,
-    panel   = panel,
-    label   = "mode",
-    options = { "normal", "fast", "insane" },
-    value   = "normal",
-    onChange = function(opt)
-      khub.toast("mode: " .. tostring(opt), "gold")
-    end,
+    parent = cf, panel = configs,
+    label = "select a config",
+    options = { "bella_baby", "default", "setup_2" },
+    value = "bella_baby",
+    onChange = function(opt) khub.toast("config: " .. tostring(opt), "gold") end,
   })
+  khub.textbox({
+    parent = cf, label = "config name",
+    placeholder = "my config",
+    onDone = function(text) khub.toast("named: " .. tostring(text), "gold") end,
+  })
+  local pillRow = khub.row(cf, 28)
+  local pills = khub.cells(pillRow, { 1, 1, 1 })
+  khub.button({ parent = pills[1], text = "Save", kind = "gold", size = UDim2.new(1, 0, 1, 0),
+    onClick = function() khub.toast("save (demo)", "good") end })
+  khub.button({ parent = pills[2], text = "Load", kind = "dark", size = UDim2.new(1, 0, 1, 0),
+    onClick = function() khub.toast("load (demo)", "gold") end })
+  khub.button({ parent = pills[3], text = "Delete", kind = "bad", size = UDim2.new(1, 0, 1, 0),
+    onClick = function() khub.toast("delete (demo)", "bad") end })
+  khub.divider(cf)
+  khub.section(cf, "keybind")
+  local kbRow = khub.row(cf, 26)
+  local kb = khub.cells(kbRow, { 1.1, 1 })
+  mk("TextLabel", {
+    BackgroundTransparency = 1,
+    Font = FONT.med,
+    Text = "Toggle menu",
+    TextSize = 12,
+    TextColor3 = PAL.cream,
+    TextXAlignment = Enum.TextXAlignment.Left,
+    Size = UDim2.new(1, 0, 1, 0),
+  }, kb[1])
+  khub.button({ parent = kb[2], text = "RightControl", kind = "gold", size = UDim2.new(1, 0, 1, 0),
+    onClick = function() khub.toast("keybind (demo)", "gold") end })
 
-  khub.divider(c)
+  khub.toast("khub ui loaded", "gold")
+end
 
-  khub.section(c, "buttons")
-  khub.button({
-    parent   = c,
-    text     = "run demo action",
-    kind     = "gold",
-    onClick  = function()
-      khub.toast("demo action ran", "good")
-    end,
-  })
-
-  local btnRow = khub.row(c, 30)
-  local btnCells = khub.cells(btnRow, { 1, 1 })
-  khub.button({
-    parent = btnCells[1],
-    text   = "minimize",
-    kind   = "dark",
-    size   = UDim2.new(1, 0, 1, 0),
-    onClick = function() panel.minimize() end,
-  })
-  khub.button({
-    parent = btnCells[2],
-    text   = "close",
-    kind   = "bad",
-    size   = UDim2.new(1, 0, 1, 0),
-    onClick = function() panel.close() end,
-  })
+-- build the demo scene only when nothing else created panels
+if not _G.KHUB_NO_DEMO then
+  task.delay(2.5, function()
+    if khub._panelCount.count == 0 then
+      buildDemoScene()
+    end
+  end)
 end
 
 -- ═══════════════════════════════════════════════════════════════════
 --  ADD YOUR TABS BELOW THIS LINE
 --  AI agents: read AI_INSTRUCTIONS.md first, then add panels here
---  with khub.makePanel + khub.content + the component builders.
+--  (or load this file from GitHub and use _G.khub — see the
+--  "Loader pattern" section in AI_INSTRUCTIONS.md).
 -- ═══════════════════════════════════════════════════════════════════
-
-khub.toast("khub ui loaded", "gold")
