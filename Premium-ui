@@ -13,7 +13,7 @@ local MAX_SLOTS = 5
 
 -- theme (override with CreateWindow({ Theme = { accent = Color3... } }))
 local C = {
-	bg = Color3.fromRGB(10, 9, 8), card = Color3.fromRGB(28, 25, 22),
+	bg = Color3.fromRGB(10, 9, 8), card = Color3.fromRGB(23, 21, 19),
 	field = Color3.fromRGB(17, 15, 13), text = Color3.fromRGB(244, 239, 230),
 	dim = Color3.fromRGB(150, 140, 128), accent = Color3.fromRGB(255, 106, 43),
 	danger = Color3.fromRGB(170, 45, 45),
@@ -39,6 +39,11 @@ local function round(o, r)
 	return o
 end
 
+local function hairline(o, transparency, color)
+	return new("UIStroke", { Color = color or C.text, Transparency = transparency or 0.9, Thickness = 1,
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, o)
+end
+
 local function label(parent, text, size, pos, props)
 	local l = new("TextLabel", {
 		BackgroundTransparency = 1, Text = text, Size = size, Position = pos or UDim2.new(),
@@ -55,6 +60,7 @@ local function button(parent, text, size, pos, color)
 		Font = Enum.Font.GothamBold, TextSize = 17, TextColor3 = C.text, BorderSizePixel = 0,
 		AutoButtonColor = false,
 	}, parent), 8)
+	hairline(b, 0.9)
 	b.MouseEnter:Connect(function() b.TextTransparency = 0.25 end)
 	b.MouseLeave:Connect(function() b.TextTransparency = 0 end)
 	return b
@@ -104,6 +110,7 @@ function Library:CreateWindow(opts)
 		AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -12),
 		Size = UDim2.fromOffset(220, 40), BackgroundColor3 = C.bg,
 	}, w.screen), 12)
+	hairline(w.nav, 0.82)
 	w.prev = button(w.nav, "<", UDim2.fromOffset(44, 32), UDim2.fromOffset(4, 4))
 	w.next = button(w.nav, ">", UDim2.fromOffset(44, 32), UDim2.new(1, -48, 0, 4))
 	w.navText = label(w.nav, "", UDim2.new(1, -104, 1, 0), UDim2.fromOffset(52, 0),
@@ -291,12 +298,24 @@ function Window:AddTab(name)
 
 	local frame = round(new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(1, 1, 1) }, t.gui), 26)
 	new("UIGradient", { Rotation = 90, Color = ColorSequence.new(C.card, C.bg) }, frame)
-	t.stroke = new("UIStroke", { Color = C.accent, Thickness = 3, Transparency = 0.6 }, frame)
+	t.stroke = new("UIStroke", { Color = Color3.new(1, 1, 1), Thickness = 2, Transparency = 0.6 }, frame)
+	new("UIGradient", { Rotation = 55, Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, C.accent), ColorSequenceKeypoint.new(0.5, C.field),
+		ColorSequenceKeypoint.new(1, C.text) }) }, t.stroke)
 	t.frame = frame
 
-	label(frame, self.title, UDim2.new(1, -150, 0, 30), UDim2.fromOffset(22, 14),
-		{ Font = Enum.Font.GothamBlack, TextSize = 21 })
-	label(frame, name, UDim2.new(1, -150, 0, 18), UDim2.fromOffset(22, 44), { TextColor3 = C.dim, TextSize = 15 })
+	-- soft accent glow at the top
+	local glow = round(new("Frame", { Size = UDim2.new(1, 0, 0, 200), BackgroundColor3 = C.accent }, frame), 26)
+	new("UIGradient", { Rotation = 90, Transparency = NumberSequence.new(0.86, 1) }, glow)
+
+	local safe = name:gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;")
+	label(frame, string.upper(self.title), UDim2.new(1, -150, 0, 16), UDim2.fromOffset(22, 12),
+		{ Font = Enum.Font.GothamBold, TextSize = 12, TextColor3 = C.accent, TextTruncate = Enum.TextTruncate.AtEnd })
+	label(frame, safe .. '<font color="#' .. C.accent:ToHex() .. '">.</font>', UDim2.new(1, -150, 0, 36),
+		UDim2.fromOffset(22, 29), { Font = Enum.Font.Merriweather, TextSize = 27, RichText = true,
+		TextTruncate = Enum.TextTruncate.AtEnd })
+	new("Frame", { Size = UDim2.new(1, -44, 0, 1), Position = UDim2.fromOffset(22, 68),
+		BackgroundColor3 = C.text, BackgroundTransparency = 0.88, BorderSizePixel = 0 }, frame)
 	button(frame, "-", UDim2.fromOffset(48, 40), UDim2.new(1, -124, 0, 16)).Activated:Connect(function()
 		self:SetMinimized(true)
 	end)
@@ -306,7 +325,7 @@ function Window:AddTab(name)
 
 	t.bar = new("Frame", {
 		Visible = false, BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(16, 70), Size = UDim2.new(1, -32, 0, 40),
+		Position = UDim2.fromOffset(16, 76), Size = UDim2.new(1, -32, 0, 38),
 	}, frame)
 	new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6) }, t.bar)
 
@@ -358,7 +377,7 @@ function Tab:_newPage(name)
 end
 
 function Tab:_layout()
-	local top = self.explicit and 118 or 76
+	local top = self.explicit and 122 or 80
 	self.bar.Visible = self.explicit == true
 	for _, p in ipairs(self.slots) do
 		p.scroll.Position = UDim2.fromOffset(16, top)
@@ -396,16 +415,20 @@ end
 
 function Page:_row(height)
 	self.order += 1
-	return round(new("Frame", {
+	local r = round(new("Frame", {
 		Size = UDim2.new(1, -8, 0, height), BackgroundColor3 = C.card,
 		BorderSizePixel = 0, LayoutOrder = self.order,
-	}, self.scroll), 12)
+	}, self.scroll), 14)
+	hairline(r, 0.92)
+	return r
 end
 
 function Page:AddSection(text)
 	local r = self:_row(28)
 	r.BackgroundTransparency = 1
-	label(r, string.upper(text), UDim2.fromScale(1, 1), UDim2.fromOffset(6, 0), { TextColor3 = C.dim, TextSize = 14 })
+	r:FindFirstChildOfClass("UIStroke"):Destroy()
+	label(r, "—  " .. string.upper(text), UDim2.fromScale(1, 1), UDim2.fromOffset(6, 0),
+		{ Font = Enum.Font.GothamBold, TextColor3 = C.dim, TextSize = 13 })
 end
 
 function Page:AddLabel(text)
@@ -416,7 +439,13 @@ end
 
 function Page:AddButton(o)
 	local r = self:_row(50)
-	button(r, o.Name, UDim2.fromScale(1, 1), nil, C.card).Activated:Connect(function() fire(o.Callback) end)
+	r.BackgroundColor3 = C.text
+	r:FindFirstChildOfClass("UICorner").CornerRadius = UDim.new(0.5, 0)
+	local b = button(r, string.upper(o.Name) .. "  ↗", UDim2.fromScale(1, 1), nil, C.text)
+	b:FindFirstChildOfClass("UICorner").CornerRadius = UDim.new(0.5, 0)
+	b.TextColor3 = C.bg
+	b.TextSize = 15
+	b.Activated:Connect(function() fire(o.Callback) end)
 end
 
 function Page:AddToggle(o)
@@ -593,6 +622,7 @@ end
 
 function Page:AddDivider()
 	local r = self:_row(2)
+	r:FindFirstChildOfClass("UIStroke"):Destroy()
 	r.BackgroundColor3 = C.accent
 	r.BackgroundTransparency = 0.6
 end
