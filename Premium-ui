@@ -1,21 +1,31 @@
 --!nocheck
--- LutangUI: floating 3D tab UI library for Roblox (client side)
+-- KHUB UI: floating 3D tab UI library for Roblox (client side)
 
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
+local HttpService = game:GetService("HttpService")
 
 local LP = Players.LocalPlayer
 local CANVAS = Vector2.new(500, 560)
 local MAX_SLOTS = 5
 
+-- theme (override with CreateWindow({ Theme = { accent = Color3... } }))
 local C = {
-	bg = Color3.fromRGB(16, 17, 24), card = Color3.fromRGB(28, 30, 42),
-	field = Color3.fromRGB(10, 11, 16), text = Color3.fromRGB(240, 242, 250),
-	dim = Color3.fromRGB(140, 145, 165), accent = Color3.fromRGB(120, 110, 255),
-	danger = Color3.fromRGB(170, 45, 60),
+	bg = Color3.fromRGB(10, 9, 8), card = Color3.fromRGB(28, 25, 22),
+	field = Color3.fromRGB(17, 15, 13), text = Color3.fromRGB(244, 239, 230),
+	dim = Color3.fromRGB(150, 140, 128), accent = Color3.fromRGB(255, 106, 43),
+	danger = Color3.fromRGB(170, 45, 45),
 }
+
+local function isPC()
+	return UIS.KeyboardEnabled and not UIS.TouchEnabled
+end
+
+local function isPress(i)
+	return i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseButton1
+end
 
 local function new(class, props, parent)
 	local o = Instance.new(class)
@@ -40,10 +50,14 @@ local function label(parent, text, size, pos, props)
 end
 
 local function button(parent, text, size, pos, color)
-	return round(new("TextButton", {
+	local b = round(new("TextButton", {
 		Text = text, Size = size, Position = pos or UDim2.new(), BackgroundColor3 = color or C.field,
 		Font = Enum.Font.GothamBold, TextSize = 17, TextColor3 = C.text, BorderSizePixel = 0,
+		AutoButtonColor = false,
 	}, parent), 8)
+	b.MouseEnter:Connect(function() b.TextTransparency = 0.25 end)
+	b.MouseLeave:Connect(function() b.TextTransparency = 0 end)
+	return b
 end
 
 local function fire(cb, ...)
@@ -70,12 +84,14 @@ Window.__index, Tab.__index, Page.__index = Window, Tab, Page
 
 function Library:CreateWindow(opts)
 	opts = opts or {}
+	for k, v in pairs(opts.Theme or {}) do C[k] = v end
 	if shared.LutangWindow then shared.LutangWindow:Destroy() end
 
 	local w = setmetatable({
-		title = opts.Title or "LutangUI", key = opts.ToggleKey or Enum.KeyCode.RightControl,
+		title = opts.Title or "KHUB UI", key = opts.ToggleKey or Enum.KeyCode.RightControl,
 		onClose = opts.OnClose, tabs = {}, conns = {}, cleanups = {},
-		current = 1, shown = 1, minimized = false,
+		current = 1, shown = 1, minimized = false, flags = {},
+		mouseFx = true, floatFx = true, scale = 1, dist = 8, saveFile = "khubui_config.json",
 	}, Window)
 	shared.LutangWindow = w
 
@@ -105,13 +121,14 @@ function Library:CreateWindow(opts)
 	w:_setupIcon()
 
 	table.insert(w.conns, UIS.InputBegan:Connect(function(input, typing)
-		if not typing and input.KeyCode == w.key then w:SetMinimized(not w.minimized) end
+		if not typing and not w.capturing and input.KeyCode == w.key then w:SetMinimized(not w.minimized) end
 	end))
 
 	w.renderName = "LutangUI_" .. tostring(os.clock())
 	RunService:BindToRenderStep(w.renderName, Enum.RenderPriority.Camera.Value + 1, function(dt)
 		w:_update(dt)
 	end)
+	w:_buildConfig()
 	return w
 end
 
@@ -152,27 +169,60 @@ function Window:_update(dt)
 	end
 	self.shown += (self.current - self.shown) * a
 
-	local dist = 8
+	local dist = self.dist
 	local viewH = 2 * dist * math.tan(math.rad(cam.FieldOfView) / 2)
 	local viewW = viewH * cam.ViewportSize.X / cam.ViewportSize.Y
-	local h = math.min(viewH * 0.62, viewW * 0.8 * CANVAS.Y / CANVAS.X)
+	local h = math.min(viewH * 0.62, viewW * 0.8 * CANVAS.Y / CANVAS.X) * self.scale
 	local size = Vector3.new(h * CANVAS.X / CANVAS.Y, h, 0.05)
-	local bob = math.sin(os.clock() * 1.5) * 0.04
+	local mouse = UIS:GetMouseLocation()
+	local useMouse = self.mouseFx and isPC() and not self.dragging
 
 	for i, tab in ipairs(self.tabs) do
 		local d = i - self.shown
 		local visible = not self.minimized and math.abs(d) < 1.6
 		tab.gui.Enabled = visible
 		tab.part.CanQuery = visible
+		for _, layer in ipairs(tab.layers) do layer.gui.Enabled = visible end
+
+		local t = os.clock() + i * 1.7
+		local bob = self.floatFx and math.sin(t * 1.5) * 0.05 or 0
+		local sway = self.floatFx and math.sin(t * 0.9) * 0.025 or 0
+		tab.kick *= math.exp(-7 * dt) -- click push
+		tab.intro *= math.exp(-6 * dt) -- fly-in
+
+		local base = self.anchor * CFrame.Angles(0, math.rad(-48 * d), 0)
+			* CFrame.new(0, bob - tab.intro * 2, -dist - tab.kick * 0.45 - tab.intro * 5)
+
+		local goal, near = Vector2.zero, 0
+		if useMouse and visible then
+			local sp = cam:WorldToViewportPoint(base.Position)
+			local delta = (mouse - Vector2.new(sp.X, sp.Y)) / (cam.ViewportSize.Y * 0.5)
+			near = math.clamp(1 - delta.Magnitude / 1.5, 0, 1)
+			goal = Vector2.new(math.clamp(delta.X, -1, 1), math.clamp(delta.Y, -1, 1)) * (0.08 + near * 0.22)
+		end
+		if not self.dragging then
+			tab.tilt = tab.tilt:Lerp(goal, a)
+			tab.near += (near - tab.near) * a
+		end
+
+		-- turning effect while sliding between tabs
+		local roll = math.clamp(self.current - self.shown, -1, 1) * 0.08
+
 		tab.part.Size = size
-		tab.part.CFrame = self.anchor * CFrame.Angles(0, math.rad(-48 * d), 0)
-			* CFrame.new(0, bob, -dist) * CFrame.Angles(0, math.pi, 0)
+		tab.part.CFrame = base * CFrame.new(0, 0, tab.near * 0.35)
+			* CFrame.Angles(tab.tilt.Y, tab.tilt.X + sway, roll) * CFrame.Angles(0, math.pi, 0)
+		for n, layer in ipairs(tab.layers) do
+			layer.part.Size = size
+			layer.part.CFrame = tab.part.CFrame * CFrame.new(0, -0.05 * n, 0.14 * n)
+		end
+		tab.stroke.Transparency = 0.6 - tab.near * 0.6
 	end
 end
 
 function Window:Select(i)
 	if #self.tabs == 0 then return end
 	self.current = math.clamp(i, 1, #self.tabs)
+	self.tabs[self.current].kick = 1
 	self.navText.Text = self.tabs[self.current].name
 	self.prev.TextTransparency = self.current == 1 and 0.7 or 0
 	self.next.TextTransparency = self.current == #self.tabs and 0.7 or 0
@@ -180,8 +230,13 @@ end
 
 function Window:SetMinimized(state)
 	self.minimized = state
-	self.icon.Visible = state
+	self.icon.Visible = state and not isPC() -- PC uses the keybind, no icon
 	self.nav.Visible = not state
+	if state and isPC() then
+		self:Notify("UI hidden", "Press " .. self.key.Name .. " to show it")
+	elseif not state then
+		for _, t in ipairs(self.tabs) do t.intro = 1 end
+	end
 end
 
 function Window:Destroy()
@@ -190,7 +245,10 @@ function Window:Destroy()
 	for _, off in ipairs(self.cleanups) do off() end -- turn off active toggles
 	RunService:UnbindFromRenderStep(self.renderName)
 	for _, c in ipairs(self.conns) do c:Disconnect() end
-	for _, t in ipairs(self.tabs) do t.gui:Destroy() end
+	for _, t in ipairs(self.tabs) do
+		t.gui:Destroy()
+		for _, layer in ipairs(t.layers) do layer.gui:Destroy() end
+	end
 	self.folder:Destroy()
 	self.screen:Destroy()
 	if shared.LutangWindow == self then shared.LutangWindow = nil end
@@ -200,20 +258,36 @@ end
 ---------------------------------------------------------------- Floating tab
 
 function Window:AddTab(name)
-	local t = setmetatable({ window = self, name = name, slots = {} }, Tab)
-	t.part = new("Part", {
-		Anchored = true, CanCollide = false, CanTouch = false, CastShadow = false,
-		Transparency = 1, Size = Vector3.new(6, 6.7, 0.05),
-	}, self.folder)
-	t.gui = new("SurfaceGui", {
-		Name = "LutangTab", Adornee = t.part, Face = Enum.NormalId.Front, AlwaysOnTop = true,
-		LightInfluence = 0, ResetOnSpawn = false, CanvasSize = CANVAS,
-		SizingMode = Enum.SurfaceGuiSizingMode.FixedSize, ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
-	}, self.root)
+	local t = setmetatable({ window = self, name = name, slots = {}, layers = {},
+		kick = 0, intro = 1, near = 0, tilt = Vector2.zero }, Tab)
+	local function panel()
+		local part = new("Part", {
+			Anchored = true, CanCollide = false, CanTouch = false, CanQuery = false, CastShadow = false,
+			Transparency = 1, Size = Vector3.new(6, 6.7, 0.05),
+		}, self.folder)
+		local gui = new("SurfaceGui", {
+			Name = "KhubTab", Adornee = part, Face = Enum.NormalId.Front, AlwaysOnTop = true,
+			LightInfluence = 0, ResetOnSpawn = false, CanvasSize = CANVAS,
+			SizingMode = Enum.SurfaceGuiSizingMode.FixedSize, ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		}, self.root)
+		return part, gui
+	end
+	for n, color in ipairs({ C.accent:Lerp(C.bg, 0.55), Color3.new(0, 0, 0) }) do
+		local part, gui = panel()
+		round(new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = color,
+			BackgroundTransparency = n == 2 and 0.45 or 0 }, gui), 26)
+		t.layers[n] = { part = part, gui = gui }
+	end
+	t.part, t.gui = panel()
+	t.gui.DescendantAdded:Connect(function(d)
+		if d:IsA("GuiButton") then
+			d.Activated:Connect(function() t.kick = 0.6 end)
+		end
+	end)
 
 	local frame = round(new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(1, 1, 1) }, t.gui), 26)
 	new("UIGradient", { Rotation = 90, Color = ColorSequence.new(C.card, C.bg) }, frame)
-	new("UIStroke", { Color = C.accent, Thickness = 2, Transparency = 0.5 }, frame)
+	t.stroke = new("UIStroke", { Color = C.accent, Thickness = 3, Transparency = 0.6 }, frame)
 	t.frame = frame
 
 	label(frame, self.title, UDim2.new(1, -150, 0, 30), UDim2.fromOffset(22, 14),
@@ -232,7 +306,10 @@ function Window:AddTab(name)
 	}, frame)
 	new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6) }, t.bar)
 
-	table.insert(self.tabs, t)
+	-- the Config tab always stays last
+	local at = #self.tabs + 1
+	if self.configTab then at -= 1 end
+	table.insert(self.tabs, at, t)
 	self:Select(self.current)
 	return t
 end
@@ -267,6 +344,7 @@ function Tab:_newPage(name)
 	}, self.frame)
 	new("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, scroll)
 	local p = setmetatable({ tab = self, window = self.window, scroll = scroll, name = name, order = 0 }, Page)
+	p.path = self.name .. "/" .. name
 	p.slotButton = button(self.bar, name, UDim2.fromScale(0, 1))
 	p.slotButton.TextSize = 14
 	p.slotButton.TextTruncate = Enum.TextTruncate.AtEnd
@@ -357,6 +435,7 @@ function Page:AddToggle(o)
 	sw.Activated:Connect(function() api:Set(not value) end)
 	api:Set(false)
 	api:Set(o.Default)
+	self:_flag(o, api)
 	table.insert(self.window.cleanups, function() if value then api:Set(false) end end)
 	return api
 end
@@ -379,11 +458,12 @@ function Page:AddSlider(o)
 		if v == value then return end
 		value = v
 		fill.Size = UDim2.fromScale(max > min and (v - min) / (max - min) or 0, 1)
-		num.Text = tostring(math.floor(v * 1000 + 0.5) / 1000)
+		num.Text = tostring(math.floor(v * 1000 + 0.5) / 1000) .. (o.Suffix or "")
 		if not first then fire(o.Callback, v) end
 	end
 	function api:Get() return value end
 	api:Set(o.Default or min)
+	self:_flag(o, api)
 
 	-- map a screen point onto the 3D panel
 	local part, window = self.tab.part, self.window
@@ -438,6 +518,7 @@ function Page:AddStepper(o)
 	api:Set(value)
 	minus.Activated:Connect(function() api:Set(value - step) end)
 	plus.Activated:Connect(function() api:Set(value + step) end)
+	self:_flag(o, api)
 	return api
 end
 
@@ -450,7 +531,9 @@ function Page:AddInput(o)
 		BackgroundColor3 = C.field, TextColor3 = C.text, Font = Enum.Font.Gotham, TextSize = 16,
 	}, r), 8)
 	box.FocusLost:Connect(function() fire(o.Callback, box.Text) end)
-	return { Set = function(_, v) box.Text = v end, Get = function() return box.Text end }
+	local api = { Set = function(_, v) box.Text = v; fire(o.Callback, v) end, Get = function() return box.Text end }
+	self:_flag(o, api)
+	return api
 end
 
 function Page:AddDropdown(o)
@@ -477,11 +560,262 @@ function Page:AddDropdown(o)
 		end)
 	end
 	text()
-	return { Get = function() return value end }
+	local api = { Get = function() return value end }
+	function api:Set(v)
+		value = v
+		text()
+		fire(o.Callback, v)
+	end
+	self:_flag(o, api)
+	return api
+end
+
+function Page:_flag(o, api)
+	if o.Save ~= false and o.Name then
+		self.window.flags[self.path .. "/" .. o.Name] = api
+	end
+end
+
+function Page:AddParagraph(o)
+	local r = self:_row(0)
+	r.AutomaticSize = Enum.AutomaticSize.Y
+	new("UIPadding", { PaddingTop = UDim.new(0, 10), PaddingBottom = UDim.new(0, 10),
+		PaddingLeft = UDim.new(0, 14), PaddingRight = UDim.new(0, 14) }, r)
+	new("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }, r)
+	label(r, o.Title or "", UDim2.new(1, 0, 0, 22), nil, { LayoutOrder = 1 })
+	label(r, o.Text or "", UDim2.new(1, 0, 0, 0), nil, { LayoutOrder = 2, TextWrapped = true,
+		AutomaticSize = Enum.AutomaticSize.Y, TextSize = 15, TextColor3 = C.dim })
+end
+
+function Page:AddDivider()
+	local r = self:_row(2)
+	r.BackgroundColor3 = C.accent
+	r.BackgroundTransparency = 0.6
+end
+
+function Page:AddProgress(o)
+	local r = self:_row(56)
+	label(r, o.Name, UDim2.new(1, -28, 0, 30), UDim2.fromOffset(14, 2))
+	local bar = round(new("Frame", { Size = UDim2.new(1, -28, 0, 10), Position = UDim2.fromOffset(14, 36),
+		BackgroundColor3 = C.field }, r), 5)
+	local fill = round(new("Frame", { Size = UDim2.new(), BackgroundColor3 = C.accent }, bar), 5)
+	local api = {}
+	function api:Set(v) -- 0 to 1
+		TweenService:Create(fill, TweenInfo.new(0.25), { Size = UDim2.fromScale(math.clamp(v, 0, 1), 1) }):Play()
+	end
+	api:Set(o.Default or 0)
+	return api
+end
+
+function Page:AddRangeSlider(o)
+	local low, high = table.unpack(o.Default or { o.Min or 0, o.Max or 100 })
+	local a, b, ready
+	local function changed()
+		if ready then fire(o.Callback, a:Get(), b:Get()) end
+	end
+	local function side(suffix, default)
+		return self:AddSlider({ Name = o.Name .. suffix, Min = o.Min, Max = o.Max, Step = o.Step,
+			Default = default, Suffix = o.Suffix, Save = false, Callback = function(v)
+				if ready and a:Get() > b:Get() then
+					if suffix == " (min)" then b:Set(v) else a:Set(v) end
+				end
+				changed()
+			end })
+	end
+	a = side(" (min)", low)
+	b = side(" (max)", high)
+	ready = true
+	local api = { Get = function() return { a:Get(), b:Get() } end }
+	function api:Set(v)
+		a:Set(v[1])
+		b:Set(v[2])
+	end
+	self:_flag(o, api)
+	return api
+end
+
+function Page:AddSegmented(o)
+	local r = self:_row(84)
+	label(r, o.Name, UDim2.new(1, -28, 0, 32), UDim2.fromOffset(14, 2))
+	local n, buttons, value = #o.Options, {}, nil
+	local api = { Get = function() return value end }
+	function api:Set(v)
+		local changed = value ~= nil and v ~= value
+		value = v
+		for opt, b in pairs(buttons) do b.BackgroundColor3 = opt == v and C.accent or C.field end
+		if changed then fire(o.Callback, v) end
+	end
+	for i, opt in ipairs(o.Options) do
+		local b = button(r, tostring(opt), UDim2.new(1 / n, -10, 0, 38), UDim2.new((i - 1) / n, 8, 0, 36))
+		b.TextSize = 14
+		buttons[opt] = b
+		b.Activated:Connect(function() api:Set(opt) end)
+	end
+	api:Set(o.Default or o.Options[1])
+	self:_flag(o, api)
+	return api
+end
+
+function Page:AddMultiDropdown(o)
+	local options = o.Options or {}
+	local r = self:_row(54)
+	r.ClipsDescendants = true
+	local head = button(r, "", UDim2.new(1, 0, 0, 54), nil, C.card)
+	local picked, buttons, open = {}, {}, false
+	local api = {}
+	function api:Get()
+		local list = {}
+		for _, opt in ipairs(options) do
+			if picked[opt] then table.insert(list, opt) end
+		end
+		return list
+	end
+	local function draw()
+		head.Text = o.Name .. ": " .. #api:Get() .. " selected  " .. (open and "▲" or "▼")
+		for opt, b in pairs(buttons) do b.BackgroundColor3 = picked[opt] and C.accent or C.field end
+		r.Size = UDim2.new(1, -8, 0, open and 58 + #options * 40 or 54)
+	end
+	function api:Set(list)
+		picked = {}
+		for _, v in ipairs(list) do picked[v] = true end
+		draw()
+		fire(o.Callback, api:Get())
+	end
+	for i, opt in ipairs(options) do
+		buttons[opt] = button(r, tostring(opt), UDim2.new(1, -16, 0, 36), UDim2.fromOffset(8, 18 + i * 40))
+		buttons[opt].Activated:Connect(function()
+			picked[opt] = not picked[opt]
+			draw()
+			fire(o.Callback, api:Get())
+		end)
+	end
+	head.Activated:Connect(function() open = not open; draw() end)
+	for _, v in ipairs(o.Default or {}) do picked[v] = true end
+	draw()
+	self:_flag(o, api)
+	return api
+end
+
+function Page:AddKeybind(o)
+	local window = self.window
+	local r = self:_row(54)
+	label(r, o.Name, UDim2.new(1, -190, 1, 0), UDim2.fromOffset(14, 0))
+	local b = button(r, "", UDim2.fromOffset(160, 36), UDim2.new(1, -174, 0.5, -18))
+	local key, waiting = o.Default, false
+	local api = { Get = function() return key and key.Name end }
+	function api:Set(v)
+		if type(v) == "string" then v = Enum.KeyCode[v] end
+		key = v
+		b.Text = key and key.Name or "None"
+		fire(o.Changed, key)
+	end
+	b.Text = key and key.Name or "None"
+	b.Activated:Connect(function()
+		waiting, window.capturing = true, true
+		b.Text = "Press a key..."
+	end)
+	table.insert(window.conns, UIS.InputBegan:Connect(function(i, typing)
+		if i.UserInputType ~= Enum.UserInputType.Keyboard then return end
+		if waiting then
+			waiting = false
+			task.defer(function() window.capturing = false end)
+			api:Set(i.KeyCode ~= Enum.KeyCode.Escape and i.KeyCode or key)
+		elseif not typing and not window.capturing and i.KeyCode == key then
+			fire(o.Callback, key)
+		end
+	end))
+	self:_flag(o, api)
+	return api
+end
+
+function Page:AddColorPicker(o)
+	local color = o.Default or C.accent
+	local r = self:_row(46)
+	label(r, o.Name, UDim2.new(1, -90, 1, 0), UDim2.fromOffset(14, 0))
+	local swatch = round(new("Frame", { Size = UDim2.fromOffset(56, 28), Position = UDim2.new(1, -70, 0.5, -14),
+		BackgroundColor3 = color }, r), 8)
+	local parts, ready = {}, false
+	local function update()
+		if not ready then return end
+		color = Color3.fromRGB(parts[1]:Get(), parts[2]:Get(), parts[3]:Get())
+		swatch.BackgroundColor3 = color
+		fire(o.Callback, color)
+	end
+	for i, channel in ipairs({ "R", "G", "B" }) do
+		parts[i] = self:AddSlider({ Name = o.Name .. " " .. channel, Min = 0, Max = 255, Save = false,
+			Default = math.floor(color[channel] * 255 + 0.5), Callback = update })
+	end
+	ready = true
+	local api = { Get = function() return { parts[1]:Get(), parts[2]:Get(), parts[3]:Get() } end }
+	function api:Set(v)
+		if typeof(v) == "Color3" then v = { v.R * 255, v.G * 255, v.B * 255 } end
+		for i = 1, 3 do parts[i]:Set(v[i]) end
+	end
+	self:_flag(o, api)
+	return api
+end
+
+---------------------------------------------------------------- Notify and Config
+
+function Window:Notify(title, text, seconds)
+	if not self.toasts then
+		self.toasts = new("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 1),
+			Position = UDim2.new(1, -12, 1, -70), Size = UDim2.fromOffset(260, 300) }, self.screen)
+		new("UIListLayout", { VerticalAlignment = Enum.VerticalAlignment.Bottom, Padding = UDim.new(0, 8) }, self.toasts)
+	end
+	local f = round(new("Frame", { Size = UDim2.new(1, 0, 0, 58), BackgroundColor3 = C.bg }, self.toasts), 10)
+	new("UIStroke", { Color = C.accent, Transparency = 0.4 }, f)
+	label(f, title, UDim2.new(1, -20, 0, 26), UDim2.fromOffset(10, 4), { TextSize = 15 })
+	label(f, text or "", UDim2.new(1, -20, 0, 22), UDim2.fromOffset(10, 30), { TextSize = 13, TextColor3 = C.dim })
+	task.delay(seconds or 3, function() f:Destroy() end)
+end
+
+function Window:SaveConfig()
+	if not writefile then return self:Notify("Config", "Saving is not supported here") end
+	local data = {}
+	for path, api in pairs(self.flags) do data[path] = api:Get() end
+	writefile(self.saveFile, HttpService:JSONEncode(data))
+	self:Notify("Config", "Saved")
+end
+
+function Window:LoadConfig()
+	if not (readfile and isfile and isfile(self.saveFile)) then
+		return self:Notify("Config", "No saved config")
+	end
+	local ok, data = pcall(function() return HttpService:JSONDecode(readfile(self.saveFile)) end)
+	if not ok then return self:Notify("Config", "Config file is broken") end
+	for path, v in pairs(data) do
+		if self.flags[path] then self.flags[path]:Set(v) end
+	end
+	self:Notify("Config", "Loaded")
+end
+
+function Window:_buildConfig()
+	local t = self:AddTab("Config")
+	self.configTab = t
+	local function opt(o) return o end -- these are saved with the config
+	if isPC() then
+		t:AddSection("Keybind")
+		t:AddKeybind(opt({ Name = "Hide / show UI", Default = self.key,
+			Changed = function(k) self.key = k end }))
+	end
+	t:AddSection("Effects")
+	if isPC() then
+		t:AddToggle(opt({ Name = "Follow mouse", Default = true, Callback = function(v) self.mouseFx = v end }))
+	end
+	t:AddToggle(opt({ Name = "Floating motion", Default = true, Callback = function(v) self.floatFx = v end }))
+	t:AddSlider(opt({ Name = "Panel size", Min = 60, Max = 120, Default = 100, Suffix = "%",
+		Callback = function(v) self.scale = v / 100 end }))
+	t:AddSection("Saved config")
+	t:AddButton({ Name = "Save config", Callback = function() self:SaveConfig() end })
+	t:AddButton({ Name = "Load config", Callback = function() self:LoadConfig() end })
+	table.clear(self.cleanups) -- built-in toggles need no cleanup
 end
 
 -- allow Tab:AddToggle(...) etc. when the tab has no slots
-for _, m in ipairs({ "AddSection", "AddLabel", "AddButton", "AddToggle", "AddSlider", "AddStepper", "AddInput", "AddDropdown" }) do
+for _, m in ipairs({ "AddSection", "AddLabel", "AddButton", "AddToggle", "AddSlider", "AddStepper", "AddInput", "AddDropdown",
+	"AddParagraph", "AddDivider", "AddProgress", "AddRangeSlider", "AddSegmented",
+	"AddMultiDropdown", "AddKeybind", "AddColorPicker" }) do
 	Tab[m] = function(self, arg)
 		local page = self:_default()
 		return page[m](page, arg)
