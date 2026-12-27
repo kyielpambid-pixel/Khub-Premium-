@@ -91,7 +91,7 @@ function Library:CreateWindow(opts)
 		title = opts.Title or "KHUB UI", key = opts.ToggleKey or Enum.KeyCode.RightControl,
 		onClose = opts.OnClose, tabs = {}, conns = {}, cleanups = {},
 		current = 1, shown = 1, minimized = false, flags = {},
-		mouseFx = true, floatFx = true, scale = 1, dist = 8, saveFile = "khubui_config.json",
+		mouseFx = true, floatFx = true, steady = false, scale = 1, dist = 8, saveFile = "khubui_config.json",
 	}, Window)
 	shared.LutangWindow = w
 
@@ -159,7 +159,11 @@ end
 function Window:_update(dt)
 	local cam = workspace.CurrentCamera
 	local a = 1 - math.exp(-12 * dt)
-	if self.dragging then
+	if self.steady then
+		-- locked to the screen: follow the camera with no delay
+		self.offset = nil
+		self.anchor = cam.CFrame
+	elseif self.dragging then
 		-- keep panels fixed on screen while a slider is dragged
 		self.offset = self.offset or cam.CFrame:ToObjectSpace(self.anchor or cam.CFrame)
 		self.anchor = cam.CFrame * self.offset
@@ -185,7 +189,7 @@ function Window:_update(dt)
 		for _, layer in ipairs(tab.layers) do layer.gui.Enabled = visible end
 
 		local t = os.clock() + i * 1.7
-		local bob = self.floatFx and math.sin(t * 1.5) * 0.05 or 0
+		local bob = self.floatFx and not self.steady and math.sin(t * 1.5) * 0.05 or 0
 		local sway = self.floatFx and math.sin(t * 0.9) * 0.025 or 0
 		tab.kick *= math.exp(-7 * dt) -- click push
 		tab.intro *= math.exp(-6 * dt) -- fly-in
@@ -803,6 +807,7 @@ function Window:_buildConfig()
 	if isPC() then
 		t:AddToggle(opt({ Name = "Follow mouse", Default = true, Callback = function(v) self.mouseFx = v end }))
 	end
+	t:AddToggle(opt({ Name = "Steady on screen", Default = false, Callback = function(v) self.steady = v end }))
 	t:AddToggle(opt({ Name = "Floating motion", Default = true, Callback = function(v) self.floatFx = v end }))
 	t:AddSlider(opt({ Name = "Panel size", Min = 60, Max = 120, Default = 100, Suffix = "%",
 		Callback = function(v) self.scale = v / 100 end }))
