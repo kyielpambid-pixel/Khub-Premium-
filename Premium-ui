@@ -1,1393 +1,491 @@
---[[
-════════════════════════════════════════════════════════════════════════
-  ██╗  ██╗██╗  ██╗██╗   ██╗██████╗
-  ██║ ██╔╝██║  ██║██║   ██║██╔══██╗
-  █████╔╝ ██║  ██║██║   ██║██████╔╝
-  ██╔═██╗ ██║  ██║██║   ██║██╔══██╗
-  ██║  ██╗██████╔╝╚██████╔╝██████╔╝
-  ╚═╝  ╚═╝╚═════╝  ╚═════╝ ╚═════╝
-════════════════════════════════════════════════════════════════════════
-  khub · floating window UI kit for Roblox                     v2.0.0
-────────────────────────────────────────────────────────────────────────
-  ZERO FEATURES BY DESIGN — this file is a UI framework / template.
+--!nocheck
+-- LutangUI: floating 3D tab UI library for Roblox (client side)
 
-  v2 changes
-    • NO CanvasGroup anywhere (it renders as an invisible "ghost"
-      window on many mobile executors). Plain Frames only — panels
-      now render correctly everywhere.
-    • Compact video-exact header: small letterspaced title + dark
-      [ - ] button + solid red [ X ] button, like the reference video.
-    • Demo scene (TIMING / ACTIVE TOGGLES / ROTATION STEPS / CONFIGS)
-      that recreates the video layout — built ONLY when this file
-      runs standalone. If another script creates panels within 2.5s
-      (loader pattern), the demo is skipped automatically.
-      Force-skip: set  _G.KHUB_NO_DEMO = true  before loadstring.
-
-  LOADER PATTERN (feature scripts on GitHub)
-      loadstring(game:HttpGet("YOUR_RAW_URL"))()
-      local khub = _G.khub
-      khub.makePanel({ title = "speed", ... })
-    Full guide: AI_INSTRUCTIONS.md
-
-  Every window ("tab") built with khub.makePanel automatically:
-    • drags by its header
-    • floats with a soft 3D tilt + bob animation
-    • has  [ - ]  and  [ X ]  buttons — closing leaves a floating
-      gold icon chip; click the chip to open the window again
-
-  Palette: khub premium gold (hideyourfiles.netlify.app)
-════════════════════════════════════════════════════════════════════════
-]]
-
--- ▸ CORE · services ──────────────────────────────────────────────────
-local Players          = game:GetService("Players")
-local TweenService     = game:GetService("TweenService")
-local UserInputService = game:GetService("UserInputService")
-local RunService       = game:GetService("RunService")
+local Players = game:GetService("Players")
+local UIS = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
 
 local LP = Players.LocalPlayer
-local PG = LP:WaitForChild("PlayerGui")
+local CANVAS = Vector2.new(500, 560)
+local MAX_SLOTS = 5
 
--- parent into the executor's hidden GUI folder when available
-local guiParent = PG
-pcall(function()
-  if gethui then guiParent = gethui() end
-end)
-
--- ▸ CORE · cleanup old instance on re-execute ────────────────────────
-do
-  local old = guiParent:FindFirstChild("khub_UI")
-  if old then old:Destroy() end
-end
-
--- ▸ CORE · palette (khub premium gold) ───────────────────────────────
-local PAL = {
-  ink     = Color3.fromRGB(10, 9, 8),
-  panel   = Color3.fromRGB(19, 17, 16),
-  panelA  = Color3.fromRGB(26, 22, 18),   -- gradient top
-  panelB  = Color3.fromRGB(16, 14, 13),   -- gradient bottom
-  inset   = Color3.fromRGB(13, 11, 10),
-  gold    = Color3.fromRGB(201, 168, 106),
-  goldA   = Color3.fromRGB(230, 203, 146), -- gradient top
-  goldB   = Color3.fromRGB(141, 111, 58),  -- gradient bottom
-  goldDim = Color3.fromRGB(58, 48, 34),
-  cream   = Color3.fromRGB(244, 238, 228),
-  muted   = Color3.fromRGB(157, 147, 134),
-  good    = Color3.fromRGB(105, 211, 154),
-  goodDim = Color3.fromRGB(29, 58, 44),
-  bad     = Color3.fromRGB(226, 114, 91),
-  badDim  = Color3.fromRGB(58, 34, 30),
+local C = {
+	bg = Color3.fromRGB(16, 17, 24), card = Color3.fromRGB(28, 30, 42),
+	field = Color3.fromRGB(10, 11, 16), text = Color3.fromRGB(240, 242, 250),
+	dim = Color3.fromRGB(140, 145, 165), accent = Color3.fromRGB(120, 110, 255),
+	danger = Color3.fromRGB(170, 45, 60),
 }
 
-local FONT = {
-  reg   = Enum.Font.Gotham,
-  med   = Enum.Font.GothamMedium,
-  bold  = Enum.Font.GothamBold,
-  black = Enum.Font.GothamBlack,
-  code  = Enum.Font.Code,
-}
-
--- ▸ CORE · tiny helpers ──────────────────────────────────────────────
-local function mk(class, props, parent)
-  local inst = Instance.new(class)
-  if props then
-    for k, v in pairs(props) do inst[k] = v end
-  end
-  if parent then inst.Parent = parent end
-  return inst
+local function new(class, props, parent)
+	local o = Instance.new(class)
+	for k, v in pairs(props) do o[k] = v end
+	o.Parent = parent
+	return o
 end
 
-local function ti(d, style, dir)
-  return TweenInfo.new(d, style or Enum.Easing.Quad, dir or Enum.Easing.Out)
+local function round(o, r)
+	new("UICorner", { CornerRadius = UDim.new(0, r or 10) }, o)
+	return o
 end
 
-local function vertGrad(inst, top, bottom, rot)
-  return mk("UIGradient", { Rotation = rot or 90, Color = ColorSequence.new(top, bottom) }, inst)
+local function label(parent, text, size, pos, props)
+	local l = new("TextLabel", {
+		BackgroundTransparency = 1, Text = text, Size = size, Position = pos or UDim2.new(),
+		Font = Enum.Font.GothamMedium, TextSize = 18, TextColor3 = C.text,
+		TextXAlignment = Enum.TextXAlignment.Left,
+	}, parent)
+	for k, v in pairs(props or {}) do l[k] = v end
+	return l
 end
 
--- signature khub gold gradient (works on frames AND text)
-local function goldGrad(inst)
-  return mk("UIGradient", { Rotation = 90, Color = ColorSequence.new(PAL.goldA, PAL.goldB) }, inst)
+local function button(parent, text, size, pos, color)
+	return round(new("TextButton", {
+		Text = text, Size = size, Position = pos or UDim2.new(), BackgroundColor3 = color or C.field,
+		Font = Enum.Font.GothamBold, TextSize = 17, TextColor3 = C.text, BorderSizePixel = 0,
+	}, parent), 8)
 end
 
-local function round(inst, r)
-  return mk("UICorner", { CornerRadius = UDim.new(0, r) }, inst)
+local function fire(cb, ...)
+	if cb then task.spawn(cb, ...) end
 end
 
-local function stroke(inst, color, th, transparency)
-  return mk("UIStroke", {
-    Color = color or PAL.goldDim,
-    Thickness = th or 1,
-    Transparency = transparency or 0.5,
-    ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-  }, inst)
+local function guiParent()
+	if gethui then return gethui() end
+	local ok, core = pcall(function()
+		local c = game:GetService("CoreGui")
+		local test = Instance.new("Folder")
+		test.Parent = c
+		test:Destroy()
+		return c
+	end)
+	return ok and core or LP:WaitForChild("PlayerGui")
 end
 
--- "timing" -> "T I M I N G"   (video-style section/window titles)
-local function spaced(s)
-  s = string.upper(s or "")
-  local acc = {}
-  for i = 1, #s do
-    local ch = s:sub(i, i)
-    if ch == " " then
-      acc[#acc + 1] = "  "
-    else
-      acc[#acc + 1] = ch .. " "
-    end
-  end
-  local out = table.concat(acc)
-  out = out:gsub("%s+$", "")
-  return out
+local Library = {}
+local Window, Tab, Page = {}, {}, {}
+Window.__index, Tab.__index, Page.__index = Window, Tab, Page
+
+---------------------------------------------------------------- Window
+
+function Library:CreateWindow(opts)
+	opts = opts or {}
+	if shared.LutangWindow then shared.LutangWindow:Destroy() end
+
+	local w = setmetatable({
+		title = opts.Title or "LutangUI", key = opts.ToggleKey or Enum.KeyCode.RightControl,
+		onClose = opts.OnClose, tabs = {}, conns = {}, cleanups = {},
+		current = 1, shown = 1, minimized = false,
+	}, Window)
+	shared.LutangWindow = w
+
+	w.root = guiParent()
+	w.folder = new("Folder", { Name = "LutangParts" }, workspace)
+	w.screen = new("ScreenGui", { Name = "LutangScreen", ResetOnSpawn = false, DisplayOrder = 50 }, w.root)
+
+	-- bottom navigator: <  TabName  >
+	w.nav = round(new("Frame", {
+		AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -12),
+		Size = UDim2.fromOffset(220, 40), BackgroundColor3 = C.bg,
+	}, w.screen), 12)
+	w.prev = button(w.nav, "<", UDim2.fromOffset(44, 32), UDim2.fromOffset(4, 4))
+	w.next = button(w.nav, ">", UDim2.fromOffset(44, 32), UDim2.new(1, -48, 0, 4))
+	w.navText = label(w.nav, "", UDim2.new(1, -104, 1, 0), UDim2.fromOffset(52, 0),
+		{ TextXAlignment = Enum.TextXAlignment.Center, TextSize = 15 })
+	w.prev.Activated:Connect(function() w:Select(w.current - 1) end)
+	w.next.Activated:Connect(function() w:Select(w.current + 1) end)
+
+	-- floating icon (visible only while minimized)
+	w.icon = round(new("TextButton", {
+		Visible = false, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0, 70),
+		Size = UDim2.fromOffset(52, 52), BackgroundColor3 = C.bg, TextColor3 = C.text,
+		Font = Enum.Font.GothamBlack, TextSize = 22, Text = string.sub(w.title, 1, 1),
+	}, w.screen), 26)
+	new("UIStroke", { Color = C.accent, Thickness = 2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, w.icon)
+	w:_setupIcon()
+
+	table.insert(w.conns, UIS.InputBegan:Connect(function(input, typing)
+		if not typing and input.KeyCode == w.key then w:SetMinimized(not w.minimized) end
+	end))
+
+	w.renderName = "LutangUI_" .. tostring(os.clock())
+	RunService:BindToRenderStep(w.renderName, Enum.RenderPriority.Camera.Value + 1, function(dt)
+		w:_update(dt)
+	end)
+	return w
 end
 
--- ▸ CORE · root gui ──────────────────────────────────────────────────
-local gui = mk("ScreenGui", {
-  Name = "khub_UI",
-  ResetOnSpawn = false,
-  IgnoreGuiInset = true,
-  ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
-  DisplayOrder = 999,
-})
-pcall(function()
-  if syn and syn.protect_gui then syn.protect_gui(gui) end
-end)
-gui.Parent = guiParent
-
--- ▸ CORE · toast (bottom pill feedback — plain Frame, no CanvasGroup) ─
-local toastHolder = mk("Frame", {
-  Name = "Toasts",
-  BackgroundTransparency = 1,
-  AnchorPoint = Vector2.new(0.5, 1),
-  Position = UDim2.new(0.5, 0, 1, -22),
-  Size = UDim2.new(0, 460, 0, 130),
-  ZIndex = 100,
-}, gui)
-mk("UIListLayout", {
-  FillDirection = Enum.FillDirection.Vertical,
-  VerticalAlignment = Enum.VerticalAlignment.Bottom,
-  HorizontalAlignment = Enum.HorizontalAlignment.Center,
-  Padding = UDim.new(0, 8),
-  SortOrder = Enum.SortOrder.LayoutOrder,
-}, toastHolder)
-
-local TOAST_COLOR = { good = PAL.good, bad = PAL.bad, gold = PAL.gold }
-
-local function toast(msg, kind)
-  kind = kind or "gold"
-  local accent = TOAST_COLOR[kind] or PAL.gold
-  local pill = mk("Frame", {
-    Name = "Toast",
-    BackgroundColor3 = PAL.panel,
-    BackgroundTransparency = 1,
-    Size = UDim2.new(0, math.clamp(150 + string.len(msg) * 7, 170, 440), 0, 36),
-    ZIndex = 101,
-  }, toastHolder)
-  vertGrad(pill, PAL.panelA, PAL.panelB)
-  round(pill, 999)
-  stroke(pill, PAL.gold, 1, 0.55)
-
-  local dot = mk("Frame", {
-    BackgroundColor3 = accent,
-    BackgroundTransparency = 1,
-    Size = UDim2.fromOffset(8, 8),
-    Position = UDim2.new(0, 14, 0.5, -4),
-    ZIndex = 102,
-  }, pill)
-  round(dot, 999)
-
-  local lbl = mk("TextLabel", {
-    BackgroundTransparency = 1,
-    Font = FONT.med,
-    Text = tostring(msg),
-    TextSize = 12,
-    TextColor3 = PAL.cream,
-    TextTransparency = 1,
-    TextXAlignment = Enum.TextXAlignment.Left,
-    Position = UDim2.new(0, 30, 0, 0),
-    Size = UDim2.new(1, -40, 1, 0),
-    TextTruncate = Enum.TextTruncate.AtEnd,
-    ZIndex = 102,
-  }, pill)
-
-  task.spawn(function()
-    TweenService:Create(pill, ti(0.25), { BackgroundTransparency = 0 }):Play()
-    TweenService:Create(dot, ti(0.25), { BackgroundTransparency = 0 }):Play()
-    TweenService:Create(lbl, ti(0.25), { TextTransparency = 0 }):Play()
-    task.wait(2.2)
-    TweenService:Create(pill, ti(0.3), { BackgroundTransparency = 1 }):Play()
-    TweenService:Create(dot, ti(0.3), { BackgroundTransparency = 1 }):Play()
-    TweenService:Create(lbl, ti(0.3), { TextTransparency = 1 }):Play()
-    task.wait(0.32)
-    pill:Destroy()
-  end)
+function Window:_setupIcon()
+	local start, origin, moved
+	self.icon.InputBegan:Connect(function(i)
+		if i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseButton1 then
+			start, origin, moved = i.Position, self.icon.Position, false
+		end
+	end)
+	table.insert(self.conns, UIS.InputChanged:Connect(function(i)
+		if start and (i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseMovement) then
+			local d = i.Position - start
+			if d.Magnitude > 8 then moved = true end
+			if moved then
+				self.icon.Position = UDim2.new(origin.X.Scale, origin.X.Offset + d.X, origin.Y.Scale, origin.Y.Offset + d.Y)
+			end
+		end
+	end))
+	table.insert(self.conns, UIS.InputEnded:Connect(function(i)
+		if start and (i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseButton1) then
+			start = nil
+			if not moved then self:SetMinimized(false) end
+		end
+	end))
 end
 
--- ▸ CORE · floating registry + 3D bob loop ───────────────────────────
-local floaters = {}
-local bobT = 0
+function Window:_update(dt)
+	local cam = workspace.CurrentCamera
+	local a = 1 - math.exp(-12 * dt)
+	if self.dragging then
+		-- keep panels fixed on screen while a slider is dragged
+		self.offset = self.offset or cam.CFrame:ToObjectSpace(self.anchor or cam.CFrame)
+		self.anchor = cam.CFrame * self.offset
+	else
+		self.offset = nil
+		self.anchor = self.anchor and self.anchor:Lerp(cam.CFrame, a) or cam.CFrame
+	end
+	self.shown += (self.current - self.shown) * a
 
-RunService.RenderStepped:Connect(function(dt)
-  bobT = bobT + dt
-  for i = 1, #floaters do
-    local f = floaters[i]
-    if f.alive and f.container.Visible and f.container.Parent then
-      f.card.Rotation = f.baseRot + math.sin(bobT * 1.1 + f.phase) * 1.5
-    end
-  end
-end)
+	local dist = 8
+	local viewH = 2 * dist * math.tan(math.rad(cam.FieldOfView) / 2)
+	local viewW = viewH * cam.ViewportSize.X / cam.ViewportSize.Y
+	local h = math.min(viewH * 0.62, viewW * 0.8 * CANVAS.Y / CANVAS.X)
+	local size = Vector3.new(h * CANVAS.X / CANVAS.Y, h, 0.05)
+	local bob = math.sin(os.clock() * 1.5) * 0.04
 
--- panel registry (lets the demo scene detect loader-created panels)
-local panelRegistry = { count = 0 }
-
--- ▸ CORE · drag (header based) ───────────────────────────────────────
-local function makeDraggable(rec, handle)
-  local dragging = false
-  local startInput, startPos
-
-  handle.InputBegan:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1
-    or input.UserInputType == Enum.UserInputType.Touch then
-      dragging = true
-      startInput = input.Position
-      startPos = rec.container.Position
-    end
-  end)
-
-  UserInputService.InputChanged:Connect(function(input)
-    if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement
-                  or input.UserInputType == Enum.UserInputType.Touch) then
-      local delta = input.Position - startInput
-      rec.container.Position = UDim2.new(
-        startPos.X.Scale, startPos.X.Offset + delta.X,
-        startPos.Y.Scale, startPos.Y.Offset + delta.Y
-      )
-    end
-  end)
-
-  UserInputService.InputEnded:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1
-    or input.UserInputType == Enum.UserInputType.Touch then
-      dragging = false
-    end
-  end)
+	for i, tab in ipairs(self.tabs) do
+		local d = i - self.shown
+		local visible = not self.minimized and math.abs(d) < 1.6
+		tab.gui.Enabled = visible
+		tab.part.CanQuery = visible
+		tab.part.Size = size
+		tab.part.CFrame = self.anchor * CFrame.Angles(0, math.rad(-48 * d), 0)
+			* CFrame.new(0, bob, -dist) * CFrame.Angles(0, math.pi, 0)
+	end
 end
 
--- ▸ CORE · floating icon chip (what a closed tab collapses into) ─────
-local function hideIcon(rec)
-  if rec.icon and rec.icon.Container then
-    rec.icon.Container.Visible = false
-  end
+function Window:Select(i)
+	if #self.tabs == 0 then return end
+	self.current = math.clamp(i, 1, #self.tabs)
+	self.navText.Text = self.tabs[self.current].name
+	self.prev.TextTransparency = self.current == 1 and 0.7 or 0
+	self.next.TextTransparency = self.current == #self.tabs and 0.7 or 0
 end
 
-local function spawnIcon(rec)
-  local label = string.upper(string.sub(rec.cfg.title or "k", 1, 1))
-
-  -- reuse existing chip
-  if rec.icon and rec.icon.Container then
-    rec.icon.Container.Position = rec.container.Position
-    rec.icon.Container.Visible = true
-    rec.icon.Scale.Scale = 0.4
-    task.spawn(function()
-      TweenService:Create(rec.icon.Scale, ti(0.28, Enum.Easing.Back, Enum.Easing.Out), { Scale = 1 }):Play()
-    end)
-    return
-  end
-
-  local con = mk("Frame", {
-    Name = "khubIcon_" .. label,
-    BackgroundTransparency = 1,
-    AnchorPoint = Vector2.new(0.5, 0.5),
-    Position = rec.container.Position,
-    Size = UDim2.fromOffset(46, 46),
-    ZIndex = 50,
-  }, gui)
-
-  local card = mk("Frame", { Name = "Card", BackgroundColor3 = PAL.panel, Size = UDim2.new(1, 0, 1, 0) }, con)
-  vertGrad(card, PAL.panelA, PAL.panelB)
-  round(card, 14)
-  local st = stroke(card, PAL.gold, 1, 0.45)
-  local scale = mk("UIScale", { Scale = 1 }, card)
-
-  local initial = mk("TextLabel", {
-    BackgroundTransparency = 1,
-    Size = UDim2.new(1, 0, 1, 0),
-    Font = FONT.black,
-    Text = label,
-    TextSize = 18,
-    TextColor3 = PAL.cream,
-  }, card)
-  goldGrad(initial)
-
-  local hit = mk("TextButton", {
-    BackgroundTransparency = 1,
-    Text = "",
-    Size = UDim2.new(1, 0, 1, 0),
-    AutoButtonColor = false,
-    ZIndex = 51,
-  }, card)
-
-  -- hover: thicker gold ring + slight grow
-  hit.MouseEnter:Connect(function()
-    TweenService:Create(st, ti(0.15), { Thickness = 2, Transparency = 0.1 }):Play()
-    TweenService:Create(scale, ti(0.15), { Scale = 1.08 }):Play()
-  end)
-  hit.MouseLeave:Connect(function()
-    TweenService:Create(st, ti(0.2), { Thickness = 1, Transparency = 0.45 }):Play()
-    TweenService:Create(scale, ti(0.2), { Scale = 1 }):Play()
-  end)
-
-  -- click to open vs drag: 6px movement threshold
-  local dragging = false
-  local moved = false
-  local startInput, startPos
-
-  hit.InputBegan:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1
-    or input.UserInputType == Enum.UserInputType.Touch then
-      dragging = true
-      moved = false
-      startInput = input.Position
-      startPos = con.Position
-    end
-  end)
-
-  UserInputService.InputChanged:Connect(function(input)
-    if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement
-                  or input.UserInputType == Enum.UserInputType.Touch) then
-      local delta = input.Position - startInput
-      if math.abs(delta.X) + math.abs(delta.Y) > 6 then moved = true end
-      if moved then
-        con.Position = UDim2.new(
-          startPos.X.Scale, startPos.X.Offset + delta.X,
-          startPos.Y.Scale, startPos.Y.Offset + delta.Y
-        )
-      end
-    end
-  end)
-
-  UserInputService.InputEnded:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1
-    or input.UserInputType == Enum.UserInputType.Touch then
-      if dragging then
-        dragging = false
-        if not moved then rec.open() end
-      end
-    end
-  end)
-
-  rec.icon = { Container = con, Card = card, Scale = scale, Stroke = st }
-  table.insert(floaters, { container = con, card = card, baseRot = 0, phase = rec.phase + 0.9, alive = true })
-
-  -- pop-in
-  scale.Scale = 0.4
-  task.spawn(function()
-    TweenService:Create(scale, ti(0.28, Enum.Easing.Back, Enum.Easing.Out), { Scale = 1 }):Play()
-  end)
+function Window:SetMinimized(state)
+	self.minimized = state
+	self.icon.Visible = state
+	self.nav.Visible = not state
 end
 
--- ▸ WINDOW FACTORY · khub.makePanel(cfg) ─────────────────────────────
---[[
-  cfg = {
-    title    = "timing",                      -- compact letterspaced header
-    subtitle = "movement",                    -- optional small subtitle
-    size     = UDim2.fromOffset(270, 230),
-    position = UDim2.fromScale(0.3, 0.4),
-    rot      = -3,                            -- base 3D tilt in degrees
-    status   = { text = "working", color = PAL.good },  -- optional pulse dot
-    footer   = "small hint pinned at the bottom",       -- optional
-    onOpen / onMinimize / onClose = function() end,      -- callbacks
-  }
-
-  returns rec:
-    rec.container / rec.card / rec.body / rec.header / rec.scale
-    rec.open()      reopen (from icon chip)
-    rec.minimize()  close -> floating icon chip stays
-    rec.close()     same as minimize + cfg.onClose callback
-]]
-local function makePanel(cfg)
-  cfg = cfg or {}
-  panelRegistry.count = panelRegistry.count + 1
-
-  local rec = {}
-  rec.cfg      = cfg
-  rec.minimized = false
-  rec.alive    = true
-  rec.baseRot  = cfg.rot or -3
-  rec.phase    = (#floaters) * 1.7
-  rec.icon     = nil
-
-  local size = cfg.size or UDim2.fromOffset(270, 230)
-  local pos  = cfg.position or UDim2.fromScale(0.5, 0.42)
-
-  rec.container = mk("Frame", {
-    Name = "khubPanel_" .. (cfg.title or "tab"),
-    BackgroundTransparency = 1,
-    AnchorPoint = Vector2.new(0.5, 0.5),
-    Position = pos,
-    Size = size,
-    ZIndex = 1,
-  }, gui)
-
-  -- soft drop shadow
-  mk("ImageLabel", {
-    Name = "Shadow",
-    BackgroundTransparency = 1,
-    Image = "rbxassetid://1316045217",
-    ImageColor3 = PAL.ink,
-    ImageTransparency = 0.45,
-    ScaleType = Enum.ScaleType.Slice,
-    SliceCenter = Rect.new(10, 10, 118, 118),
-    Size = UDim2.new(1, 70, 1, 70),
-    Position = UDim2.new(0, -35, 0, -35),
-  }, rec.container)
-
-  -- plain Frame card — NO CanvasGroup (ghost bug on mobile executors)
-  rec.card = mk("Frame", { Name = "Card", BackgroundColor3 = PAL.panel, Size = UDim2.new(1, 0, 1, 0) }, rec.container)
-  vertGrad(rec.card, PAL.panelA, PAL.panelB)
-  round(rec.card, 16)
-  stroke(rec.card, PAL.gold, 1, 0.5)
-  rec.scale = mk("UIScale", { Scale = 1 }, rec.card)
-
-  -- ── compact header (video style): spaced title left, - / X right ──
-  rec.header = mk("Frame", { Name = "Header", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 44) }, rec.card)
-
-  local dragBtn = mk("TextButton", {
-    Name = "Drag",
-    BackgroundTransparency = 1,
-    Text = "",
-    Size = UDim2.new(1, -100, 1, 0),
-    AutoButtonColor = false,
-  }, rec.header)
-
-  if cfg.subtitle and cfg.subtitle ~= "" then
-    mk("TextLabel", {
-      Name = "Title",
-      BackgroundTransparency = 1,
-      Font = FONT.bold,
-      Text = spaced(cfg.title),
-      TextSize = 12,
-      TextColor3 = PAL.cream,
-      TextXAlignment = Enum.TextXAlignment.Left,
-      Position = UDim2.new(0, 14, 0, 7),
-      Size = UDim2.new(1, -130, 0, 16),
-      TextTruncate = Enum.TextTruncate.AtEnd,
-    }, rec.header)
-    mk("TextLabel", {
-      Name = "Subtitle",
-      BackgroundTransparency = 1,
-      Font = FONT.med,
-      Text = spaced(cfg.subtitle),
-      TextSize = 8,
-      TextColor3 = PAL.muted,
-      TextTransparency = 0.25,
-      TextXAlignment = Enum.TextXAlignment.Left,
-      Position = UDim2.new(0, 15, 0, 25),
-      Size = UDim2.new(1, -130, 0, 11),
-      TextTruncate = Enum.TextTruncate.AtEnd,
-    }, rec.header)
-  else
-    mk("TextLabel", {
-      Name = "Title",
-      BackgroundTransparency = 1,
-      Font = FONT.bold,
-      Text = spaced(cfg.title),
-      TextSize = 12,
-      TextColor3 = PAL.cream,
-      TextXAlignment = Enum.TextXAlignment.Left,
-      TextYAlignment = Enum.TextYAlignment.Center,
-      Position = UDim2.new(0, 14, 0, 0),
-      Size = UDim2.new(1, -130, 1, 0),
-      TextTruncate = Enum.TextTruncate.AtEnd,
-    }, rec.header)
-  end
-
-  -- optional pulsing status dot
-  if cfg.status then
-    local dot = mk("Frame", {
-      Name = "StatusDot",
-      BackgroundColor3 = cfg.status.color or PAL.good,
-      Size = UDim2.fromOffset(8, 8),
-      Position = UDim2.new(1, -110, 0.5, -4),
-    }, rec.header)
-    round(dot, 999)
-    mk("TextLabel", {
-      BackgroundTransparency = 1,
-      Font = FONT.med,
-      Text = spaced(cfg.status.text or ""),
-      TextSize = 8,
-      TextColor3 = PAL.muted,
-      TextXAlignment = Enum.TextXAlignment.Right,
-      Position = UDim2.new(1, -180, 0.5, -6),
-      Size = UDim2.new(0, 64, 0, 12),
-    }, rec.header)
-    task.spawn(function()
-      while rec.alive and dot.Parent do
-        local up = TweenService:Create(dot, TweenInfo.new(0.9, Enum.Easing.Sine, Enum.Easing.InOut), { BackgroundTransparency = 0.55 })
-        up:Play()
-        up.Completed:Wait()
-        if not dot.Parent then break end
-        local dn = TweenService:Create(dot, TweenInfo.new(0.9, Enum.Easing.Sine, Enum.Easing.InOut), { BackgroundTransparency = 0 })
-        dn:Play()
-        dn.Completed:Wait()
-      end
-    end)
-  end
-
-  -- window buttons: dark [ - ]  +  solid red [ X ] (video-exact)
-  local btnMin = mk("TextButton", {
-    Name = "BtnMin",
-    BackgroundColor3 = PAL.inset,
-    Text = "-",
-    Font = FONT.bold,
-    TextSize = 12,
-    TextColor3 = PAL.muted,
-    Size = UDim2.fromOffset(24, 24),
-    Position = UDim2.new(1, -64, 0.5, -12),
-    AutoButtonColor = false,
-  }, rec.header)
-  round(btnMin, 999)
-  stroke(btnMin, PAL.gold, 1, 0.75)
-
-  local btnX = mk("TextButton", {
-    Name = "BtnX",
-    BackgroundColor3 = PAL.bad,
-    Text = "X",
-    Font = FONT.bold,
-    TextSize = 11,
-    TextColor3 = PAL.cream,
-    Size = UDim2.fromOffset(24, 24),
-    Position = UDim2.new(1, -34, 0.5, -12),
-    AutoButtonColor = false,
-  }, rec.header)
-  round(btnX, 999)
-
-  btnMin.MouseEnter:Connect(function()
-    TweenService:Create(btnMin, ti(0.15), { BackgroundColor3 = PAL.goldDim, TextColor3 = PAL.gold }):Play()
-  end)
-  btnMin.MouseLeave:Connect(function()
-    TweenService:Create(btnMin, ti(0.2), { BackgroundColor3 = PAL.inset, TextColor3 = PAL.muted }):Play()
-  end)
-  btnX.MouseEnter:Connect(function()
-    TweenService:Create(btnX, ti(0.15), { BackgroundColor3 = Color3.fromRGB(198, 92, 74) }):Play()
-  end)
-  btnX.MouseLeave:Connect(function()
-    TweenService:Create(btnX, ti(0.2), { BackgroundColor3 = PAL.bad }):Play()
-  end)
-
-  -- ── body (content host) ──
-  rec.body = mk("Frame", {
-    Name = "Body",
-    BackgroundTransparency = 1,
-    Position = UDim2.new(0, 0, 0, 44),
-    Size = UDim2.new(1, 0, 1, -44),
-    ClipsDescendants = true,
-  }, rec.card)
-
-  -- optional footer hint pinned to the bottom
-  if cfg.footer then
-    mk("TextLabel", {
-      Name = "Footer",
-      BackgroundTransparency = 1,
-      Font = FONT.med,
-      Text = tostring(cfg.footer),
-      TextSize = 9,
-      TextColor3 = PAL.muted,
-      TextTransparency = 0.2,
-      TextXAlignment = Enum.TextXAlignment.Center,
-      AnchorPoint = Vector2.new(0.5, 1),
-      Position = UDim2.new(0.5, 0, 1, -5),
-      Size = UDim2.new(1, -24, 0, 14),
-      TextTruncate = Enum.TextTruncate.AtEnd,
-    }, rec.card)
-  end
-
-  -- ── behaviors ──
-  rec.minimize = function()
-    if rec.minimized then return end
-    rec.minimized = true
-    spawnIcon(rec)
-    task.spawn(function()
-      local tw = TweenService:Create(rec.scale, ti(0.2, Enum.Easing.Quint, Enum.Easing.In), { Scale = 0.5 })
-      tw:Play()
-      tw.Completed:Wait()
-      if rec.minimized then rec.container.Visible = false end
-    end)
-    if cfg.onMinimize then pcall(cfg.onMinimize) end
-  end
-
-  rec.open = function()
-    if not rec.minimized then return end
-    rec.minimized = false
-    hideIcon(rec)
-    rec.container.Visible = true
-    rec.scale.Scale = 0.55
-    task.spawn(function()
-      TweenService:Create(rec.scale, ti(0.3, Enum.Easing.Back, Enum.Easing.Out), { Scale = 1 }):Play()
-    end)
-    if cfg.onOpen then pcall(cfg.onOpen) end
-  end
-
-  rec.close = function()
-    rec.minimize()
-    if cfg.onClose then pcall(cfg.onClose) end
-  end
-
-  btnMin.Activated:Connect(function() rec.minimize() end)
-  btnX.Activated:Connect(function() rec.close() end)
-
-  makeDraggable(rec, dragBtn)
-
-  -- register for the 3D bob loop
-  table.insert(floaters, {
-    container = rec.container,
-    card = rec.card,
-    baseRot = rec.baseRot,
-    phase = rec.phase,
-    alive = true,
-  })
-
-  -- entrance animation (scale only — safe on every executor)
-  rec.scale.Scale = 0.6
-  task.spawn(function()
-    task.wait(0.03)
-    TweenService:Create(rec.scale, ti(0.35, Enum.Easing.Back, Enum.Easing.Out), { Scale = 1 }):Play()
-  end)
-
-  return rec
+function Window:Destroy()
+	if self.dead then return end
+	self.dead = true
+	for _, off in ipairs(self.cleanups) do off() end -- turn off active toggles
+	RunService:UnbindFromRenderStep(self.renderName)
+	for _, c in ipairs(self.conns) do c:Disconnect() end
+	for _, t in ipairs(self.tabs) do t.gui:Destroy() end
+	self.folder:Destroy()
+	self.screen:Destroy()
+	if shared.LutangWindow == self then shared.LutangWindow = nil end
+	fire(self.onClose)
 end
 
--- ▸ COMPONENTS ───────────────────────────────────────────────────────
--- All builders take an opts table and are exposed on the khub namespace
--- at the bottom. They ONLY build UI — feature logic lives in your
--- callbacks. See AI_INSTRUCTIONS.md for the full reference.
+---------------------------------------------------------------- Floating tab
 
--- section label ("timing" -> "T I M I N G")
-local function section(parent, text)
-  return mk("TextLabel", {
-    BackgroundTransparency = 1,
-    Font = FONT.bold,
-    Text = spaced(text),
-    TextSize = 9,
-    TextColor3 = PAL.muted,
-    TextTransparency = 0.2,
-    TextXAlignment = Enum.TextXAlignment.Left,
-    Size = UDim2.new(1, 0, 0, 14),
-  }, parent)
+function Window:AddTab(name)
+	local t = setmetatable({ window = self, name = name, slots = {} }, Tab)
+	t.part = new("Part", {
+		Anchored = true, CanCollide = false, CanTouch = false, CastShadow = false,
+		Transparency = 1, Size = Vector3.new(6, 6.7, 0.05),
+	}, self.folder)
+	t.gui = new("SurfaceGui", {
+		Name = "LutangTab", Adornee = t.part, Face = Enum.NormalId.Front, AlwaysOnTop = true,
+		LightInfluence = 0, ResetOnSpawn = false, CanvasSize = CANVAS,
+		SizingMode = Enum.SurfaceGuiSizingMode.FixedSize, ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+	}, self.root)
+
+	local frame = round(new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(1, 1, 1) }, t.gui), 26)
+	new("UIGradient", { Rotation = 90, Color = ColorSequence.new(C.card, C.bg) }, frame)
+	new("UIStroke", { Color = C.accent, Thickness = 2, Transparency = 0.5 }, frame)
+	t.frame = frame
+
+	label(frame, self.title, UDim2.new(1, -150, 0, 30), UDim2.fromOffset(22, 14),
+		{ Font = Enum.Font.GothamBlack, TextSize = 21 })
+	label(frame, name, UDim2.new(1, -150, 0, 18), UDim2.fromOffset(22, 44), { TextColor3 = C.dim, TextSize = 15 })
+	button(frame, "-", UDim2.fromOffset(48, 40), UDim2.new(1, -124, 0, 16)).Activated:Connect(function()
+		self:SetMinimized(true)
+	end)
+	button(frame, "X", UDim2.fromOffset(48, 40), UDim2.new(1, -68, 0, 16), C.danger).Activated:Connect(function()
+		t:_confirmClose()
+	end)
+
+	t.bar = new("Frame", {
+		Visible = false, BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(16, 70), Size = UDim2.new(1, -32, 0, 40),
+	}, frame)
+	new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6) }, t.bar)
+
+	table.insert(self.tabs, t)
+	self:Select(self.current)
+	return t
 end
 
-local function divider(parent)
-  return mk("Frame", {
-    BackgroundColor3 = PAL.gold,
-    BackgroundTransparency = 0.82,
-    Size = UDim2.new(1, 0, 0, 1),
-  }, parent)
+function Tab:_confirmClose()
+	if self.overlay then return end
+	local o = round(new("TextButton", {
+		Text = "", AutoButtonColor = false, Size = UDim2.fromScale(1, 1), ZIndex = 10,
+		BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0.3,
+	}, self.frame), 26)
+	self.overlay = o
+	local box = round(new("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(380, 170), BackgroundColor3 = C.card,
+	}, o), 16)
+	label(box, "Close this UI?", UDim2.new(1, 0, 0, 80), nil,
+		{ TextXAlignment = Enum.TextXAlignment.Center, TextSize = 22 })
+	button(box, "Cancel", UDim2.fromOffset(165, 48), UDim2.fromOffset(18, 100)).Activated:Connect(function()
+		o:Destroy()
+		self.overlay = nil
+	end)
+	button(box, "Continue", UDim2.fromOffset(165, 48), UDim2.fromOffset(197, 100), C.danger).Activated:Connect(function()
+		self.window:Destroy()
+	end)
 end
 
--- scrollable list host inside a panel body
--- usage: local c = khub.content(panel, 14, 10, 8)
-local function content(panel, padX, padY, gap)
-  padX = padX or 14
-  padY = padY or 10
-  gap = gap or 8
-  local scroll = mk("ScrollingFrame", {
-    Name = "Content",
-    BackgroundTransparency = 1,
-    BorderSizePixel = 0,
-    Position = UDim2.new(0, padX, 0, padY),
-    Size = UDim2.new(1, -padX * 2, 1, -padY * 2),
-    CanvasSize = UDim2.new(0, 0, 0, 0),
-    AutomaticCanvasSize = Enum.AutomaticSize.Y,
-    ScrollingDirection = Enum.ScrollingDirection.Y,
-    ScrollBarThickness = 3,
-    ScrollBarImageColor3 = PAL.gold,
-    ScrollBarImageTransparency = 0.4,
-    ElasticBehavior = Enum.ElasticBehavior.WhenScrollable,
-  }, panel.body)
-  mk("UIListLayout", {
-    Padding = UDim.new(0, gap),
-    SortOrder = Enum.SortOrder.LayoutOrder,
-  }, scroll)
-  return scroll
+function Tab:_newPage(name)
+	local scroll = new("ScrollingFrame", {
+		BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 4,
+		AutomaticCanvasSize = Enum.AutomaticSize.Y, CanvasSize = UDim2.new(),
+		ScrollingDirection = Enum.ScrollingDirection.Y,
+	}, self.frame)
+	new("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, scroll)
+	local p = setmetatable({ tab = self, window = self.window, scroll = scroll, name = name, order = 0 }, Page)
+	p.slotButton = button(self.bar, name, UDim2.fromScale(0, 1))
+	p.slotButton.TextSize = 14
+	p.slotButton.TextTruncate = Enum.TextTruncate.AtEnd
+	p.slotButton.Activated:Connect(function() self:SelectSlot(p) end)
+	table.insert(self.slots, p)
+	return p
 end
 
--- toggle switch (green knob when on)
--- khub.toggle{ parent, label, value, onChange = function(v) end }
-local function toggle(opts)
-  local row = mk("Frame", { Name = "Toggle_" .. (opts.label or ""), BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 30) }, opts.parent)
-  mk("TextLabel", {
-    BackgroundTransparency = 1,
-    Font = FONT.med,
-    Text = opts.label or "toggle",
-    TextSize = 12,
-    TextColor3 = PAL.cream,
-    TextXAlignment = Enum.TextXAlignment.Left,
-    Size = UDim2.new(1, -60, 1, 0),
-  }, row)
-
-  local track = mk("TextButton", {
-    BackgroundColor3 = PAL.inset,
-    Size = UDim2.fromOffset(44, 24),
-    Position = UDim2.new(1, -44, 0.5, -12),
-    Text = "",
-    AutoButtonColor = false,
-  }, row)
-  round(track, 999)
-  stroke(track, PAL.gold, 1, 0.7)
-
-  local knob = mk("Frame", { BackgroundColor3 = PAL.muted, Size = UDim2.fromOffset(18, 18), Position = UDim2.new(0, 3, 0.5, -9) }, track)
-  round(knob, 999)
-
-  local value = opts.value and true or false
-  local function render()
-    if value then
-      TweenService:Create(track, ti(0.18), { BackgroundColor3 = PAL.goodDim }):Play()
-      TweenService:Create(knob, ti(0.18, Enum.Easing.Back, Enum.Easing.Out), { Position = UDim2.new(1, -21, 0.5, -9), BackgroundColor3 = PAL.good }):Play()
-    else
-      TweenService:Create(track, ti(0.18), { BackgroundColor3 = PAL.inset }):Play()
-      TweenService:Create(knob, ti(0.18, Enum.Easing.Quad, Enum.Easing.Out), { Position = UDim2.new(0, 3, 0.5, -9), BackgroundColor3 = PAL.muted }):Play()
-    end
-  end
-
-  track.Activated:Connect(function()
-    value = not value
-    render()
-    if opts.onChange then pcall(opts.onChange, value) end
-  end)
-  render()
-
-  return {
-    row = row,
-    get = function() return value end,
-    set = function(v) value = v and true or false; render() end,
-  }
+function Tab:_layout()
+	local top = self.explicit and 118 or 76
+	self.bar.Visible = self.explicit == true
+	for _, p in ipairs(self.slots) do
+		p.scroll.Position = UDim2.fromOffset(16, top)
+		p.scroll.Size = UDim2.new(1, -32, 1, -top - 16)
+		p.slotButton.Size = UDim2.new(1 / #self.slots, -6 + 6 / #self.slots, 1, 0)
+	end
 end
 
--- number stepper ( - [value] + , editable box )
--- khub.stepper{ parent, label, value, min, max, step, fmt, onChange }
--- opts.compact = true -> inline mini layout that fits inside table
---                        cells (khub.cells):  [ - ] [ 0.11 ] [ + ]
-local function stepper(opts)
-  local compact = opts.compact and true or false
-  local row = mk("Frame", {
-    Name = "Stepper_" .. (opts.label or ""),
-    BackgroundTransparency = 1,
-    Size = UDim2.new(1, 0, 0, compact and 26 or 30),
-  }, opts.parent)
-
-  local value = opts.value or 0
-  local minv = opts.min or 0
-  local maxv = opts.max or 10
-  local stepv = opts.step or 0.05
-  local fmt = opts.fmt or function(v) return string.format("%.2f", v) end
-
-  local boxW = compact and 48 or 64
-  local boxBg, box, minus, plus
-
-  if compact then
-    minus = mk("TextButton", {
-      BackgroundColor3 = PAL.inset, Text = "-", Font = FONT.bold, TextSize = 11,
-      TextColor3 = PAL.gold, Size = UDim2.fromOffset(22, 24),
-      Position = UDim2.new(0, 0, 0.5, -12), AutoButtonColor = false,
-    }, row)
-    round(minus, 8)
-    stroke(minus, PAL.gold, 1, 0.75)
-
-    boxBg = mk("Frame", { BackgroundColor3 = PAL.inset, Size = UDim2.fromOffset(boxW, 24), Position = UDim2.new(0, 24, 0.5, -12) }, row)
-    round(boxBg, 8)
-    stroke(boxBg, PAL.gold, 1, 0.75)
-
-    plus = mk("TextButton", {
-      BackgroundColor3 = PAL.inset, Text = "+", Font = FONT.bold, TextSize = 11,
-      TextColor3 = PAL.gold, Size = UDim2.fromOffset(22, 24),
-      Position = UDim2.new(0, 24 + boxW + 2, 0.5, -12), AutoButtonColor = false,
-    }, row)
-    round(plus, 8)
-    stroke(plus, PAL.gold, 1, 0.75)
-  else
-    mk("TextLabel", {
-      BackgroundTransparency = 1,
-      Font = FONT.med,
-      Text = opts.label or "value",
-      TextSize = 12,
-      TextColor3 = PAL.cream,
-      TextXAlignment = Enum.TextXAlignment.Left,
-      Size = UDim2.new(1, -130, 1, 0),
-    }, row)
-
-    boxBg = mk("Frame", { BackgroundColor3 = PAL.inset, Size = UDim2.fromOffset(boxW, 24), Position = UDim2.new(1, -120, 0.5, -12) }, row)
-    round(boxBg, 8)
-    stroke(boxBg, PAL.gold, 1, 0.75)
-
-    minus = mk("TextButton", {
-      BackgroundColor3 = PAL.inset, Text = "-", Font = FONT.bold, TextSize = 12,
-      TextColor3 = PAL.gold, Size = UDim2.fromOffset(24, 24),
-      Position = UDim2.new(1, -24, 0.5, -12), AutoButtonColor = false,
-    }, row)
-    round(minus, 8)
-    stroke(minus, PAL.gold, 1, 0.75)
-
-    plus = mk("TextButton", {
-      BackgroundColor3 = PAL.inset, Text = "+", Font = FONT.bold, TextSize = 12,
-      TextColor3 = PAL.gold, Size = UDim2.fromOffset(24, 24),
-      Position = UDim2.new(1, -52, 0.5, -12), AutoButtonColor = false,
-    }, row)
-    round(plus, 8)
-    stroke(plus, PAL.gold, 1, 0.75)
-  end
-
-  box = mk("TextBox", {
-    BackgroundTransparency = 1,
-    Size = UDim2.new(1, 0, 1, 0),
-    Font = FONT.code,
-    TextSize = 11,
-    TextColor3 = PAL.cream,
-    Text = fmt(value),
-    ClearTextOnFocus = false,
-    TextXAlignment = Enum.TextXAlignment.Center,
-  }, boxBg)
-
-  local function set(v, fire)
-    value = math.clamp(tonumber(v) or value, minv, maxv)
-    box.Text = fmt(value)
-    if fire and opts.onChange then pcall(opts.onChange, value) end
-  end
-
-  box.FocusLost:Connect(function(enter)
-    if enter then set(box.Text, true) else box.Text = fmt(value) end
-  end)
-
-  local function hover(btn)
-    btn.MouseEnter:Connect(function()
-      TweenService:Create(btn, ti(0.12), { BackgroundColor3 = PAL.goldDim }):Play()
-    end)
-    btn.MouseLeave:Connect(function()
-      TweenService:Create(btn, ti(0.15), { BackgroundColor3 = PAL.inset }):Play()
-    end)
-  end
-  hover(minus)
-  hover(plus)
-
-  minus.Activated:Connect(function() set(value - stepv, true) end)
-  plus.Activated:Connect(function()  set(value + stepv, true) end)
-
-  return {
-    row = row,
-    get = function() return value end,
-    set = function(v) set(v, false) end,
-  }
+function Tab:SelectSlot(page)
+	for _, p in ipairs(self.slots) do
+		p.scroll.Visible = p == page
+		p.slotButton.BackgroundColor3 = p == page and C.accent or C.field
+	end
 end
 
--- pill button  kind = "gold" | "dark" | "bad"
--- khub.button{ parent, text, kind, size, onClick }
-local function button(opts)
-  local b = mk("TextButton", {
-    BackgroundColor3 = PAL.inset,
-    AutoButtonColor = false,
-    Font = FONT.bold,
-    TextSize = 12,
-    Text = opts.text or "button",
-    TextColor3 = PAL.cream,
-    Size = opts.size or UDim2.new(1, 0, 0, 32),
-  }, opts.parent)
-  round(b, 10)
-
-  local kind = opts.kind or "dark"
-  if kind == "gold" then
-    b.BackgroundColor3 = PAL.gold
-    goldGrad(b)
-    b.TextColor3 = PAL.ink
-  elseif kind == "bad" then
-    b.BackgroundColor3 = PAL.badDim
-    b.TextColor3 = PAL.bad
-    stroke(b, PAL.bad, 1, 0.6)
-  else
-    stroke(b, PAL.gold, 1, 0.75)
-  end
-
-  b.MouseEnter:Connect(function()
-    if kind == "gold" then
-      TweenService:Create(b, ti(0.15), { BackgroundColor3 = PAL.goldA }):Play()
-    elseif kind == "bad" then
-      TweenService:Create(b, ti(0.15), { BackgroundColor3 = PAL.bad, TextColor3 = PAL.cream }):Play()
-    else
-      TweenService:Create(b, ti(0.15), { BackgroundColor3 = PAL.goldDim, TextColor3 = PAL.gold }):Play()
-    end
-  end)
-  b.MouseLeave:Connect(function()
-    if kind == "gold" then
-      TweenService:Create(b, ti(0.2), { BackgroundColor3 = PAL.gold }):Play()
-    elseif kind == "bad" then
-      TweenService:Create(b, ti(0.2), { BackgroundColor3 = PAL.badDim, TextColor3 = PAL.bad }):Play()
-    else
-      TweenService:Create(b, ti(0.2), { BackgroundColor3 = PAL.inset, TextColor3 = PAL.cream }):Play()
-    end
-  end)
-
-  b.Activated:Connect(function()
-    if opts.onClick then pcall(opts.onClick) end
-  end)
-  return b
+function Tab:AddSlot(name)
+	assert(#self.slots < MAX_SLOTS, "LutangUI: max " .. MAX_SLOTS .. " slots per tab")
+	self.explicit = true
+	local p = self:_newPage(name)
+	self:_layout()
+	self:SelectSlot(self.slots[1])
+	return p
 end
 
--- labeled single-line textbox
--- khub.textbox{ parent, label, placeholder, value, onDone = function(text) end }
-local function textbox(opts)
-  local holder = mk("Frame", { Name = "Text_" .. (opts.label or ""), BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 46) }, opts.parent)
-  section(holder, opts.label or "input")
-
-  local bg = mk("Frame", { BackgroundColor3 = PAL.inset, Position = UDim2.new(0, 0, 0, 18), Size = UDim2.new(1, 0, 0, 26) }, holder)
-  round(bg, 8)
-  local st = stroke(bg, PAL.gold, 1, 0.75)
-
-  local box = mk("TextBox", {
-    BackgroundTransparency = 1,
-    Size = UDim2.new(1, -16, 1, 0),
-    Position = UDim2.new(0, 8, 0, 0),
-    Font = FONT.med,
-    TextSize = 12,
-    TextColor3 = PAL.cream,
-    PlaceholderText = opts.placeholder or "",
-    PlaceholderColor3 = PAL.muted,
-    Text = opts.value or "",
-    ClearTextOnFocus = false,
-    TextXAlignment = Enum.TextXAlignment.Left,
-  }, bg)
-
-  box.Focused:Connect(function()
-    TweenService:Create(st, ti(0.15), { Transparency = 0.1, Color = PAL.goldA }):Play()
-  end)
-  box.FocusLost:Connect(function()
-    TweenService:Create(st, ti(0.2), { Transparency = 0.75, Color = PAL.gold }):Play()
-    if opts.onDone then pcall(opts.onDone, box.Text) end
-  end)
-
-  return {
-    row = holder,
-    get = function() return box.Text end,
-    set = function(v) box.Text = tostring(v) end,
-  }
+function Tab:_default()
+	if #self.slots == 0 then
+		self:_newPage("Main")
+		self:_layout()
+		self:SelectSlot(self.slots[1])
+	end
+	return self.slots[1]
 end
 
--- dropdown select (list overflows the content scroll, drawn on the card)
--- khub.dropdown{ parent, panel, label, options = {...}, value, onChange = function(opt) end }
-local function dropdown(opts)
-  local holder = mk("Frame", { Name = "Drop_" .. (opts.label or ""), BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 46) }, opts.parent)
-  section(holder, opts.label or "select")
+---------------------------------------------------------------- Elements
 
-  local btn = mk("TextButton", {
-    BackgroundColor3 = PAL.inset,
-    AutoButtonColor = false,
-    Position = UDim2.new(0, 0, 0, 18),
-    Size = UDim2.new(1, 0, 0, 26),
-    Text = "",
-  }, holder)
-  round(btn, 8)
-  stroke(btn, PAL.gold, 1, 0.75)
-
-  local valueLabel = mk("TextLabel", {
-    BackgroundTransparency = 1,
-    Font = FONT.med,
-    TextSize = 12,
-    TextColor3 = PAL.gold,
-    TextXAlignment = Enum.TextXAlignment.Left,
-    Position = UDim2.new(0, 10, 0, 0),
-    Size = UDim2.new(1, -30, 1, 0),
-    Text = tostring(opts.value or (opts.options and opts.options[1]) or ""),
-    TextTruncate = Enum.TextTruncate.AtEnd,
-  }, btn)
-  mk("TextLabel", {
-    BackgroundTransparency = 1,
-    Font = FONT.bold,
-    Text = "v",
-    TextSize = 10,
-    TextColor3 = PAL.muted,
-    Position = UDim2.new(1, -20, 0, 0),
-    Size = UDim2.new(0, 14, 1, 0),
-  }, btn)
-
-  local card = opts.panel and opts.panel.card
-  local list, overlay
-  local open = false
-
-  local function closeList()
-    open = false
-    if list then list:Destroy() list = nil end
-    if overlay then overlay:Destroy() overlay = nil end
-  end
-
-  local function openList()
-    if open or not card then return end
-    open = true
-
-    -- click-away catcher
-    overlay = mk("TextButton", {
-      BackgroundTransparency = 1,
-      Text = "",
-      Size = UDim2.new(1, 0, 1, 0),
-      ZIndex = 40,
-      AutoButtonColor = false,
-    }, card)
-    overlay.Activated:Connect(closeList)
-
-    local relX = btn.AbsolutePosition.X - card.AbsolutePosition.X
-    local relY = btn.AbsolutePosition.Y - card.AbsolutePosition.Y
-    list = mk("Frame", {
-      BackgroundColor3 = PAL.panelB,
-      BorderSizePixel = 0,
-      Position = UDim2.fromOffset(relX, relY + 30),
-      Size = UDim2.new(0, btn.AbsoluteSize.X, 0, #opts.options * 28 + 10),
-      ZIndex = 41,
-    }, card)
-    vertGrad(list, PAL.panelA, PAL.panelB)
-    round(list, 10)
-    stroke(list, PAL.gold, 1, 0.4)
-
-    for i = 1, #opts.options do
-      local opt = tostring(opts.options[i])
-      local ob = mk("TextButton", {
-        BackgroundColor3 = PAL.inset,
-        BackgroundTransparency = 0.5,
-        AutoButtonColor = false,
-        Font = FONT.med,
-        TextSize = 12,
-        Text = opt,
-        TextColor3 = (opt == valueLabel.Text) and PAL.gold or PAL.cream,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        Position = UDim2.new(0, 5, 0, 5 + (i - 1) * 28),
-        Size = UDim2.new(1, -10, 0, 26),
-        ZIndex = 42,
-      }, list)
-      mk("UIPadding", { PaddingLeft = UDim.new(0, 8) }, ob)
-      round(ob, 8)
-      ob.MouseEnter:Connect(function()
-        TweenService:Create(ob, ti(0.12), { BackgroundTransparency = 0.15 }):Play()
-      end)
-      ob.MouseLeave:Connect(function()
-        TweenService:Create(ob, ti(0.15), { BackgroundTransparency = 0.5 }):Play()
-      end)
-      ob.Activated:Connect(function()
-        valueLabel.Text = opt
-        closeList()
-        if opts.onChange then pcall(opts.onChange, opts.options[i]) end
-      end)
-    end
-  end
-
-  btn.Activated:Connect(function()
-    if open then closeList() else openList() end
-  end)
-
-  return {
-    row = holder,
-    get = function() return valueLabel.Text end,
-    set = function(v) valueLabel.Text = tostring(v) end,
-  }
+function Page:_row(height)
+	self.order += 1
+	return round(new("Frame", {
+		Size = UDim2.new(1, -8, 0, height), BackgroundColor3 = C.card,
+		BorderSizePixel = 0, LayoutOrder = self.order,
+	}, self.scroll), 12)
 end
 
--- table/list row helper (for ANGLES-style tables)
--- local r = khub.row(parent, height); local cells = khub.cells(r, {1,1,1})
-local function row(parent, height)
-  return mk("Frame", {
-    BackgroundTransparency = 1,
-    Size = UDim2.new(1, 0, 0, height or 26),
-  }, parent)
+function Page:AddSection(text)
+	local r = self:_row(28)
+	r.BackgroundTransparency = 1
+	label(r, string.upper(text), UDim2.fromScale(1, 1), UDim2.fromOffset(6, 0), { TextColor3 = C.dim, TextSize = 14 })
 end
 
-local function cells(rowFrame, widths)
-  local out = {}
-  local total = 0
-  for i = 1, #widths do total = total + widths[i] end
-  local x = 0
-  for i = 1, #widths do
-    local w = widths[i] / total
-    out[i] = mk("Frame", {
-      BackgroundTransparency = 1,
-      Position = UDim2.new(x, (i > 1) and 4 or 0, 0, 0),
-      Size = UDim2.new(w, -8, 1, 0),
-    }, rowFrame)
-    x = x + w
-  end
-  return out
+function Page:AddLabel(text)
+	local r = self:_row(40)
+	local l = label(r, text, UDim2.new(1, -24, 1, 0), UDim2.fromOffset(12, 0), { TextWrapped = true, TextSize = 16 })
+	return { Set = function(_, v) l.Text = v end }
 end
 
--- ▸ NAMESPACE ────────────────────────────────────────────────────────
-local khub = {
-  version     = "2.0.0",
-  PAL         = PAL,
-  FONT        = FONT,
-  gui         = gui,
-  -- factories
-  makePanel   = makePanel,
-  content     = content,
-  section     = section,
-  divider     = divider,
-  toggle      = toggle,
-  stepper     = stepper,
-  button      = button,
-  textbox     = textbox,
-  dropdown    = dropdown,
-  row         = row,
-  cells       = cells,
-  toast       = toast,
-  -- internals (read-only for feature scripts)
-  _panelCount = panelRegistry,
-  -- raw helpers (advanced)
-  mk          = mk,
-  round       = round,
-  stroke      = stroke,
-  vertGrad    = vertGrad,
-  goldGrad    = goldGrad,
-}
-
-_G.khub = khub
-
--- ▸ DEMO SCENE (video-exact look, UI only — no features) ─────────────
--- Recreates the reference-video layout: TIMING · ACTIVE TOGGLES ·
--- ROTATION STEPS · CONFIGS panels. Every control is INERT (toast only).
---
--- This scene builds ONLY when this file runs standalone. If a feature
--- script loads this file from GitHub and creates its own panels within
--- 2.5 seconds, the demo is skipped automatically so the screen only
--- shows the real tabs. Force-skip: set _G.KHUB_NO_DEMO = true
--- BEFORE loadstring.
-
-local function buildDemoScene()
-  ------------------------------------------------------------------
-  -- TIMING panel (steppers, video-exact)
-  ------------------------------------------------------------------
-  local timing = khub.makePanel({
-    title    = "timing",
-    size     = UDim2.fromOffset(300, 235),
-    position = UDim2.fromScale(0.28, 0.38),
-    rot      = -3,
-  })
-  local t = khub.content(timing, 14, 10, 8)
-  khub.section(t, "timing")
-  khub.stepper({
-    parent = t, label = "Wait before dash (s)",
-    value = 0.25, min = 0, max = 1, step = 0.05,
-    onChange = function(v) khub.toast("wait before dash: " .. string.format("%.2fs", v), "gold") end,
-  })
-  khub.stepper({
-    parent = t, label = "Return duration (s)",
-    value = 0.06, min = 0, max = 1, step = 0.01,
-    onChange = function(v) khub.toast("return duration: " .. string.format("%.2fs", v), "gold") end,
-  })
-  khub.stepper({
-    parent = t, label = "Debounce (s)",
-    value = 0.60, min = 0, max = 2, step = 0.05,
-    onChange = function(v) khub.toast("debounce: " .. string.format("%.2fs", v), "gold") end,
-  })
-  khub.stepper({
-    parent = t, label = "Cancel after (s)",
-    value = 0.15, min = 0, max = 1, step = 0.05,
-    onChange = function(v) khub.toast("cancel after: " .. string.format("%.2fs", v), "gold") end,
-  })
-
-  ------------------------------------------------------------------
-  -- ACTIVE TOGGLES panel (video-exact)
-  ------------------------------------------------------------------
-  local toggles = khub.makePanel({
-    title    = "active toggles",
-    size     = UDim2.fromOffset(260, 215),
-    position = UDim2.fromScale(0.72, 0.38),
-    rot      = 2,
-    status   = { text = "working", color = khub.PAL.good },
-    footer   = "khub demo · ui only, no features",
-  })
-  local g = khub.content(toggles, 14, 10, 8)
-  khub.section(g, "main")
-  khub.toggle({
-    parent = g, label = "Enabled", value = true,
-    onChange = function(v) khub.toast("enabled: " .. (v and "ON" or "OFF"), v and "good" or "bad") end,
-  })
-  khub.toggle({
-    parent = g, label = "Dash cancel", value = true,
-    onChange = function(v) khub.toast("dash cancel: " .. (v and "ON" or "OFF"), v and "good" or "bad") end,
-  })
-  khub.toggle({
-    parent = g, label = "Toggle menu", value = false,
-    onChange = function(v) khub.toast("toggle menu: " .. (v and "ON" or "OFF"), v and "good" or "bad") end,
-  })
-
-  ------------------------------------------------------------------
-  -- ROTATION STEPS panel (table + pager, video-exact)
-  ------------------------------------------------------------------
-  local stepsPanel = khub.makePanel({
-    title    = "rotation steps",
-    size     = UDim2.fromOffset(310, 255),
-    position = UDim2.fromScale(0.30, 0.77),
-    rot      = -1,
-  })
-  local s = khub.content(stepsPanel, 14, 10, 8)
-
-  local steps = {
-    { angle = 91,  hold = 0.02 },
-    { angle = 180, hold = 0.02 },
-  }
-  local page = 1
-  local PAGE_SIZE = 3
-
-  local function renderRows()
-    -- clear everything from the previous render (the UIListLayout is
-    -- not a Frame/TextLabel, so it survives)
-    for _, child in ipairs(s:GetChildren()) do
-      if child:IsA("Frame") or child:IsA("TextLabel") then
-        child:Destroy()
-      end
-    end
-
-    -- "+ add step" gold pill, right-aligned (video style)
-    local addRow = khub.row(s, 26)
-    local addCells = khub.cells(addRow, { 1, 1.1 })
-    khub.button({
-      parent = addCells[2], text = "+ add step", kind = "gold",
-      size = UDim2.new(1, 0, 0, 26),
-      onClick = function()
-        table.insert(steps, { angle = 90, hold = 0.02 })
-        renderRows()
-        khub.toast("step added", "good")
-      end,
-    })
-
-    -- table header:  # / angle / hold / (x)
-    local head = khub.row(s, 16)
-    local hc = khub.cells(head, { 0.4, 1.1, 1.1, 0.45 })
-    khub.section(hc[1], "#")
-    khub.section(hc[2], "angle")
-    khub.section(hc[3], "hold")
-
-    local pages = math.max(1, math.ceil(#steps / PAGE_SIZE))
-    if page > pages then page = pages end
-    local first = (page - 1) * PAGE_SIZE + 1
-    local last = math.min(first + PAGE_SIZE - 1, #steps)
-
-    for idx = first, last do
-      local r = khub.row(s, 28)
-      local cl = khub.cells(r, { 0.4, 1.1, 1.1, 0.45 })
-      mk("TextLabel", {
-        BackgroundTransparency = 1,
-        Font = FONT.code,
-        Text = string.format("%02d", idx),
-        TextSize = 11,
-        TextColor3 = PAL.muted,
-        TextXAlignment = Enum.TextXAlignment.Center,
-        Size = UDim2.new(1, 0, 1, 0),
-      }, cl[1])
-      khub.stepper({
-        parent = cl[2], compact = true, value = steps[idx].angle,
-        min = 0, max = 360, step = 1,
-        fmt = function(v) return tostring(math.floor(v)) .. "deg" end,
-        onChange = function(v) steps[idx].angle = v end,
-      })
-      khub.stepper({
-        parent = cl[3], compact = true, value = steps[idx].hold,
-        min = 0, max = 1, step = 0.01,
-        fmt = function(v) return string.format("%.2f", v) end,
-        onChange = function(v) steps[idx].hold = v end,
-      })
-      khub.button({
-        parent = cl[4], text = "X", kind = "bad",
-        size = UDim2.new(1, 0, 1, 0),
-        onClick = function()
-          table.remove(steps, idx)
-          renderRows()
-          khub.toast("step removed", "bad")
-        end,
-      })
-    end
-
-    -- pager:  ‹  angles 1 / 2  ›
-    local pager = khub.row(s, 24)
-    local pc = khub.cells(pager, { 1, 1.6, 1 })
-    khub.button({
-      parent = pc[1], text = "‹", kind = "dark",
-      size = UDim2.new(1, 0, 1, 0),
-      onClick = function()
-        if page > 1 then page = page - 1; renderRows() end
-      end,
-    })
-    mk("TextLabel", {
-      BackgroundTransparency = 1,
-      Font = FONT.med,
-      Text = "angles " .. page .. " / " .. pages,
-      TextSize = 11,
-      TextColor3 = PAL.muted,
-      TextXAlignment = Enum.TextXAlignment.Center,
-      Size = UDim2.new(1, 0, 1, 0),
-    }, pc[2])
-    khub.button({
-      parent = pc[3], text = "›", kind = "dark",
-      size = UDim2.new(1, 0, 1, 0),
-      onClick = function()
-        if page < pages then page = page + 1; renderRows() end
-      end,
-    })
-  end
-
-  renderRows()
-
-  ------------------------------------------------------------------
-  -- CONFIGS panel (dropdown + name + pills + keybind, video-exact)
-  ------------------------------------------------------------------
-  local configs = khub.makePanel({
-    title    = "configs",
-    size     = UDim2.fromOffset(280, 305),
-    position = UDim2.fromScale(0.72, 0.77),
-    rot      = 2,
-  })
-  local cf = khub.content(configs, 14, 10, 8)
-  khub.dropdown({
-    parent = cf, panel = configs,
-    label = "select a config",
-    options = { "bella_baby", "default", "setup_2" },
-    value = "bella_baby",
-    onChange = function(opt) khub.toast("config: " .. tostring(opt), "gold") end,
-  })
-  khub.textbox({
-    parent = cf, label = "config name",
-    placeholder = "my config",
-    onDone = function(text) khub.toast("named: " .. tostring(text), "gold") end,
-  })
-  local pillRow = khub.row(cf, 28)
-  local pills = khub.cells(pillRow, { 1, 1, 1 })
-  khub.button({ parent = pills[1], text = "Save", kind = "gold", size = UDim2.new(1, 0, 1, 0),
-    onClick = function() khub.toast("save (demo)", "good") end })
-  khub.button({ parent = pills[2], text = "Load", kind = "dark", size = UDim2.new(1, 0, 1, 0),
-    onClick = function() khub.toast("load (demo)", "gold") end })
-  khub.button({ parent = pills[3], text = "Delete", kind = "bad", size = UDim2.new(1, 0, 1, 0),
-    onClick = function() khub.toast("delete (demo)", "bad") end })
-  khub.divider(cf)
-  khub.section(cf, "keybind")
-  local kbRow = khub.row(cf, 26)
-  local kb = khub.cells(kbRow, { 1.1, 1 })
-  mk("TextLabel", {
-    BackgroundTransparency = 1,
-    Font = FONT.med,
-    Text = "Toggle menu",
-    TextSize = 12,
-    TextColor3 = PAL.cream,
-    TextXAlignment = Enum.TextXAlignment.Left,
-    Size = UDim2.new(1, 0, 1, 0),
-  }, kb[1])
-  khub.button({ parent = kb[2], text = "RightControl", kind = "gold", size = UDim2.new(1, 0, 1, 0),
-    onClick = function() khub.toast("keybind (demo)", "gold") end })
-
-  khub.toast("khub ui loaded", "gold")
+function Page:AddButton(o)
+	local r = self:_row(50)
+	button(r, o.Name, UDim2.fromScale(1, 1), nil, C.card).Activated:Connect(function() fire(o.Callback) end)
 end
 
--- build the demo scene only when nothing else created panels
-if not _G.KHUB_NO_DEMO then
-  task.delay(2.5, function()
-    if khub._panelCount.count == 0 then
-      buildDemoScene()
-    end
-  end)
+function Page:AddToggle(o)
+	local r = self:_row(54)
+	label(r, o.Name, UDim2.new(1, -100, 1, 0), UDim2.fromOffset(14, 0))
+	local sw = button(r, "", UDim2.fromOffset(62, 30), UDim2.new(1, -76, 0.5, -15))
+	round(sw, 15)
+	local knob = round(new("Frame", { Size = UDim2.fromOffset(24, 24), BackgroundColor3 = C.text }, sw), 12)
+	local value = false
+	local api = {}
+	function api:Set(v)
+		v = v == true
+		local changed = v ~= value
+		value = v
+		sw.BackgroundColor3 = v and C.accent or C.field
+		TweenService:Create(knob, TweenInfo.new(0.15), { Position = UDim2.fromOffset(v and 35 or 3, 3) }):Play()
+		if changed then fire(o.Callback, v) end
+	end
+	function api:Get() return value end
+	sw.Activated:Connect(function() api:Set(not value) end)
+	api:Set(false)
+	api:Set(o.Default)
+	table.insert(self.window.cleanups, function() if value then api:Set(false) end end)
+	return api
 end
 
--- ═══════════════════════════════════════════════════════════════════
---  ADD YOUR TABS BELOW THIS LINE
---  AI agents: read AI_INSTRUCTIONS.md first, then add panels here
---  (or load this file from GitHub and use _G.khub — see the
---  "Loader pattern" section in AI_INSTRUCTIONS.md).
--- ═══════════════════════════════════════════════════════════════════
+function Page:AddSlider(o)
+	local min, max, step = o.Min or 0, o.Max or 100, o.Step or 1
+	local r = self:_row(74)
+	label(r, o.Name, UDim2.new(1, -110, 0, 36), UDim2.fromOffset(14, 2))
+	local num = label(r, "", UDim2.fromOffset(90, 36), UDim2.new(1, -104, 0, 2),
+		{ TextXAlignment = Enum.TextXAlignment.Right, TextColor3 = C.dim })
+	local hit = button(r, "", UDim2.new(1, -28, 0, 30), UDim2.fromOffset(14, 38), C.card)
+	local bar = round(new("Frame", { Size = UDim2.new(1, 0, 0, 10), Position = UDim2.fromOffset(0, 10),
+		BackgroundColor3 = C.field }, hit), 5)
+	local fill = round(new("Frame", { BackgroundColor3 = C.accent }, bar), 5)
+	local value
+	local api = {}
+	function api:Set(v)
+		v = math.clamp(min + math.floor((v - min) / step + 0.5) * step, min, max)
+		local first = value == nil
+		if v == value then return end
+		value = v
+		fill.Size = UDim2.fromScale(max > min and (v - min) / (max - min) or 0, 1)
+		num.Text = tostring(math.floor(v * 1000 + 0.5) / 1000)
+		if not first then fire(o.Callback, v) end
+	end
+	function api:Get() return value end
+	api:Set(o.Default or min)
+
+	-- map a screen point onto the 3D panel
+	local part, window = self.tab.part, self.window
+	local function fromScreen(pos)
+		local ray = workspace.CurrentCamera:ScreenPointToRay(pos.X, pos.Y)
+		local normal = part.CFrame.LookVector
+		local denom = ray.Direction:Dot(normal)
+		if math.abs(denom) < 1e-4 then return end
+		local t = (part.Position + normal * part.Size.Z / 2 - ray.Origin):Dot(normal) / denom
+		local p = part.CFrame:PointToObjectSpace(ray.Origin + ray.Direction * t)
+		local x = (0.5 - p.X / part.Size.X) * CANVAS.X
+		api:Set(min + math.clamp((x - bar.AbsolutePosition.X) / bar.AbsoluteSize.X, 0, 1) * (max - min))
+	end
+	local active
+	hit.InputBegan:Connect(function(i)
+		if i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseButton1 then
+			active, window.dragging = i, true
+			fromScreen(i.Position)
+		end
+	end)
+	table.insert(window.conns, UIS.InputChanged:Connect(function(i)
+		if active and (i == active or i.UserInputType == Enum.UserInputType.MouseMovement) then
+			fromScreen(i.Position)
+		end
+	end))
+	table.insert(window.conns, UIS.InputEnded:Connect(function(i)
+		if active and (i == active or i.UserInputType == Enum.UserInputType.MouseButton1) then
+			active, window.dragging = nil, false
+		end
+	end))
+	return api
+end
+
+function Page:AddStepper(o)
+	local min, max, step = o.Min or 0, o.Max or 100, o.Step or 1
+	local r = self:_row(54)
+	label(r, o.Name, UDim2.new(1, -210, 1, 0), UDim2.fromOffset(14, 0))
+	local minus = button(r, "-", UDim2.fromOffset(44, 36), UDim2.new(1, -196, 0.5, -18))
+	local num = label(r, "", UDim2.fromOffset(88, 36), UDim2.new(1, -148, 0.5, -18),
+		{ TextXAlignment = Enum.TextXAlignment.Center })
+	local plus = button(r, "+", UDim2.fromOffset(44, 36), UDim2.new(1, -56, 0.5, -18))
+	local value = math.clamp(o.Default or min, min, max)
+	local api = {}
+	function api:Set(v)
+		v = math.clamp(math.floor(v * 1000 + 0.5) / 1000, min, max)
+		local changed = v ~= value
+		value = v
+		num.Text = tostring(v)
+		if changed then fire(o.Callback, v) end
+	end
+	function api:Get() return value end
+	api:Set(value)
+	minus.Activated:Connect(function() api:Set(value - step) end)
+	plus.Activated:Connect(function() api:Set(value + step) end)
+	return api
+end
+
+function Page:AddInput(o)
+	local r = self:_row(54)
+	label(r, o.Name, UDim2.new(0.45, 0, 1, 0), UDim2.fromOffset(14, 0))
+	local box = round(new("TextBox", {
+		Text = o.Default or "", PlaceholderText = o.Placeholder or "type here", ClearTextOnFocus = false,
+		Size = UDim2.new(0.5, -10, 0, 36), Position = UDim2.new(0.5, 0, 0.5, -18),
+		BackgroundColor3 = C.field, TextColor3 = C.text, Font = Enum.Font.Gotham, TextSize = 16,
+	}, r), 8)
+	box.FocusLost:Connect(function() fire(o.Callback, box.Text) end)
+	return { Set = function(_, v) box.Text = v end, Get = function() return box.Text end }
+end
+
+function Page:AddDropdown(o)
+	local options = o.Options or {}
+	local r = self:_row(54)
+	r.ClipsDescendants = true
+	local head = button(r, "", UDim2.new(1, 0, 0, 54), nil, C.card)
+	local value = o.Default
+	local open = false
+	local function text()
+		head.Text = o.Name .. ":  " .. tostring(value or "select") .. (open and "  ▲" or "  ▼")
+	end
+	local function setOpen(s)
+		open = s
+		r.Size = UDim2.new(1, -8, 0, open and 58 + #options * 40 or 54)
+		text()
+	end
+	head.Activated:Connect(function() setOpen(not open) end)
+	for i, opt in ipairs(options) do
+		button(r, tostring(opt), UDim2.new(1, -16, 0, 36), UDim2.fromOffset(8, 18 + i * 40)).Activated:Connect(function()
+			value = opt
+			setOpen(false)
+			fire(o.Callback, opt)
+		end)
+	end
+	text()
+	return { Get = function() return value end }
+end
+
+-- allow Tab:AddToggle(...) etc. when the tab has no slots
+for _, m in ipairs({ "AddSection", "AddLabel", "AddButton", "AddToggle", "AddSlider", "AddStepper", "AddInput", "AddDropdown" }) do
+	Tab[m] = function(self, arg)
+		local page = self:_default()
+		return page[m](page, arg)
+	end
+end
+
+return Library
