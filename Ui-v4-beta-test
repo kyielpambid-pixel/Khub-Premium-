@@ -1,0 +1,658 @@
+-- NovaHUD UI Library
+local Players = game:GetService("Players")
+local UIS = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+local RunService = game:GetService("RunService")
+local LP = Players.LocalPlayer
+
+local Library = {}
+
+local function T(main, dim)
+	return { Accent = main, Bg = dim, Panel = dim:Lerp(Color3.new(1, 1, 1), 0.06),
+		Card = dim:Lerp(Color3.new(1, 1, 1), 0.11), Text = Color3.fromRGB(240, 240, 245), Sub = Color3.fromRGB(150, 150, 162) }
+end
+local RGB = Color3.fromRGB
+Library.Themes = {
+	Frost = T(RGB(225, 235, 255), RGB(14, 15, 18)),
+	Crimson = T(RGB(255, 45, 85), RGB(16, 8, 11)),
+	Gold = T(RGB(255, 205, 70), RGB(17, 13, 8)),
+	Ocean = T(RGB(60, 170, 255), RGB(8, 13, 20)),
+	Emerald = T(RGB(50, 230, 140), RGB(8, 17, 13)),
+	Violet = T(RGB(165, 100, 255), RGB(13, 9, 21)),
+	Sakura = T(RGB(255, 135, 195), RGB(19, 10, 16)),
+	Cyber = T(RGB(0, 255, 225), RGB(6, 14, 17)),
+	Sunset = T(RGB(255, 135, 55), RGB(19, 11, 8)),
+}
+
+local function new(class, props, parent)
+	local o = Instance.new(class)
+	for k, v in pairs(props or {}) do o[k] = v end
+	if parent then o.Parent = parent end
+	return o
+end
+local function corner(o, r) new("UICorner", { CornerRadius = UDim.new(0, r or 6) }, o) end
+local function tween(o, t, props, style)
+	local tw = TweenService:Create(o, TweenInfo.new(t, style or Enum.EasingStyle.Quint), props)
+	tw:Play()
+	return tw
+end
+local function pressed(i)
+	return i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch
+end
+local function moved(i)
+	return i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch
+end
+
+function Library:CreateWindow(cfg)
+	cfg = cfg or {}
+	local W = { Tabs = {}, Logs = {} }
+	local theme = Library.Themes[cfg.Theme or "Frost"] or Library.Themes.Frost
+	local painted, watchers, conns = {}, {}, {}
+	local fx, particlesOn = true, true
+	local toggleKey = cfg.Keybind or Enum.KeyCode.RightShift
+	local isPC = UIS.KeyboardEnabled and UIS.MouseEnabled
+
+	local function connect(signal, fn)
+		local c = signal:Connect(fn)
+		table.insert(conns, c)
+		return c
+	end
+	local function paint(o, prop, key)
+		o[prop] = theme[key]
+		table.insert(painted, { o, prop, key })
+		return o
+	end
+	local function frame(parent, size, pos, key, class)
+		local f = new(class or "Frame", { Size = size, Position = pos or UDim2.new(), BorderSizePixel = 0 }, parent)
+		if key then paint(f, "BackgroundColor3", key) else f.BackgroundTransparency = 1 end
+		return f
+	end
+	local function text(parent, str, size, pos, fs, key)
+		local l = new("TextLabel", { Text = str, Size = size, Position = pos or UDim2.new(), BackgroundTransparency = 1,
+			Font = Enum.Font.GothamMedium, TextSize = fs or 12, TextXAlignment = Enum.TextXAlignment.Left,
+			TextTruncate = Enum.TextTruncate.AtEnd }, parent)
+		return paint(l, "TextColor3", key or "Text")
+	end
+	local function button(parent, str, size, pos, key)
+		local b = frame(parent, size, pos, key or "Card", "TextButton")
+		b.AutoButtonColor = false
+		b.Text = str or ""
+		b.Font = Enum.Font.GothamMedium
+		b.TextSize = 12
+		paint(b, "TextColor3", "Text")
+		corner(b)
+		return b
+	end
+	local function stroke(o, tr)
+		local s = new("UIStroke", { Thickness = 1, Transparency = tr or 0.6, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, o)
+		paint(s, "Color", "Accent")
+		return s
+	end
+	-- icon: "rbxassetid://123", a number, or a short text/emoji
+	local function icon(parent, value, size, pos)
+		local s = tostring(value or "◆")
+		if type(value) == "number" then s = "rbxassetid://" .. s end
+		if s:find("^rbx") then
+			local img = new("ImageLabel", { Image = s, Size = size, Position = pos, BackgroundTransparency = 1 }, parent)
+			return paint(img, "ImageColor3", "Accent")
+		end
+		local l = text(parent, s, size, pos, 13, "Accent")
+		l.TextXAlignment = Enum.TextXAlignment.Center
+		return l
+	end
+
+	local root = (gethui and gethui()) or LP:WaitForChild("PlayerGui")
+	local old = root:FindFirstChild("NovaHUD")
+	if old then old:Destroy() end
+	local gui = new("ScreenGui", { Name = "NovaHUD", ResetOnSpawn = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling }, root)
+
+	local holder = frame(gui, UDim2.fromOffset(580, 350), UDim2.fromScale(0.5, 0.5))
+	holder.AnchorPoint = Vector2.new(0.5, 0.5)
+	local scale = new("UIScale", {}, holder)
+	local userScale = 1
+	local function fit()
+		local v = workspace.CurrentCamera.ViewportSize
+		return math.min(1, v.X / 640, v.Y / 390) * userScale
+	end
+	scale.Scale = fit()
+
+	-- orbiting particles + depth layers
+	local orbit = {}
+	for i = 1, 36 do
+		local dash = i % 3 == 0
+		local p = frame(holder, UDim2.fromOffset(dash and 18 or 5, dash and 3 or 5), nil, "Accent")
+		p.AnchorPoint = Vector2.new(0.5, 0.5)
+		corner(p, dash and 2 or 5)
+		orbit[i] = p
+	end
+	local layers = {}
+	for i = 1, 3 do
+		local l = frame(holder, UDim2.new(1, -20 + i * 8, 1, -20 + i * 8), UDim2.fromScale(0.5, 0.5))
+		l.AnchorPoint = Vector2.new(0.5, 0.5)
+		corner(l, 8)
+		stroke(l, 0.35 + i * 0.18)
+		layers[i] = l
+	end
+
+	local main = frame(holder, UDim2.new(1, -20, 1, -20), UDim2.fromOffset(10, 10), "Bg")
+	main.ClipsDescendants = true
+	main.Active = true
+	corner(main, 8)
+	local edge = stroke(main, 0)
+	edge.Thickness = 2
+	local shine = new("UIGradient", { Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.5, 0.85), NumberSequenceKeypoint.new(1, 0) }) }, edge)
+	if cfg.Background then
+		new("ImageLabel", { Image = cfg.Background, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
+			ImageTransparency = 0.7, ScaleType = Enum.ScaleType.Crop }, main)
+	end
+
+	local function drag(handle, target, onTap)
+		local start, origin, far
+		connect(handle.InputBegan, function(i)
+			if pressed(i) then start, origin, far = i.Position, target.Position, false end
+		end)
+		connect(UIS.InputChanged, function(i)
+			if start and moved(i) then
+				local d = i.Position - start
+				if d.Magnitude > 6 then far = true end
+				target.Position = UDim2.new(origin.X.Scale, origin.X.Offset + d.X, origin.Y.Scale, origin.Y.Offset + d.Y)
+			end
+		end)
+		connect(UIS.InputEnded, function(i)
+			if start and pressed(i) then
+				start = nil
+				if onTap and not far then onTap() end
+			end
+		end)
+	end
+
+	-- header
+	local header = frame(main, UDim2.new(1, -12, 0, 44), UDim2.fromOffset(6, 6), "Panel")
+	header.Active = true
+	corner(header)
+	stroke(header, 0.75)
+	drag(header, holder)
+	local av = new("ImageLabel", { Size = UDim2.fromOffset(34, 34), Position = UDim2.fromOffset(6, 5), BorderSizePixel = 0,
+		Image = "rbxthumb://type=AvatarHeadShot&id=" .. LP.UserId .. "&w=150&h=150" }, header)
+	paint(av, "BackgroundColor3", "Card")
+	corner(av, 17)
+	stroke(av, 0).Thickness = 2
+	text(header, cfg.Title or "Nova Hub", UDim2.fromOffset(150, 18), UDim2.fromOffset(48, 6), 15)
+	text(header, cfg.Subtitle or LP.DisplayName, UDim2.fromOffset(150, 14), UDim2.fromOffset(48, 24), 10, "Sub")
+	local gear = button(header, "⚙", UDim2.fromOffset(36, 36), UDim2.fromOffset(212, 4))
+	gear.TextSize = 20
+	corner(gear, 18)
+	stroke(gear, 0).Thickness = 2
+	text(header, "FPS", UDim2.fromOffset(70, 14), UDim2.fromOffset(268, 6), 10, "Sub")
+	local fpsText = text(header, "--", UDim2.fromOffset(70, 18), UDim2.fromOffset(268, 21), 14)
+	text(header, "PLAYERS", UDim2.fromOffset(80, 14), UDim2.fromOffset(350, 6), 10, "Sub")
+	local plrText = text(header, "--", UDim2.fromOffset(80, 18), UDim2.fromOffset(350, 21), 14)
+	local minBtn = button(header, "—", UDim2.fromOffset(28, 28), UDim2.new(1, -66, 0, 8))
+	local xBtn = button(header, "X", UDim2.fromOffset(28, 28), UDim2.new(1, -34, 0, 8))
+
+	-- sidebar + content
+	local side = frame(main, UDim2.new(0, 112, 1, -94), UDim2.fromOffset(6, 56), nil, "ScrollingFrame")
+	side.ScrollBarThickness = 0
+	side.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	side.CanvasSize = UDim2.new()
+	new("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }, side)
+	local content = frame(main, UDim2.new(1, -130, 1, -62), UDim2.fromOffset(124, 56))
+	local conBtn = button(main, ">_  Console", UDim2.fromOffset(112, 28), UDim2.new(0, 6, 1, -34), "Panel")
+	stroke(conBtn, 0.7)
+
+	local function scroller(parent)
+		local s = frame(parent, UDim2.fromScale(1, 1), nil, nil, "ScrollingFrame")
+		s.ScrollBarThickness = 2
+		s.AutomaticCanvasSize = Enum.AutomaticSize.Y
+		s.CanvasSize = UDim2.new()
+		new("UIListLayout", { Padding = UDim.new(0, 5), SortOrder = Enum.SortOrder.LayoutOrder }, s)
+		new("UIPadding", { PaddingRight = UDim.new(0, 6), PaddingLeft = UDim.new(0, 1), PaddingTop = UDim.new(0, 1) }, s)
+		return s
+	end
+
+	-- notifications
+	local notes = frame(gui, UDim2.new(0, 240, 1, -20), UDim2.new(1, -250, 0, 10))
+	new("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, notes)
+	function W:Notify(o)
+		o = o or {}
+		local dur = o.Duration or 4
+		local n = frame(notes, UDim2.new(1, 0, 0, 54), nil, "Panel")
+		n.ClipsDescendants = true
+		corner(n, 8)
+		stroke(n, 0.3)
+		icon(n, o.Icon or "ℹ", UDim2.fromOffset(28, 28), UDim2.fromOffset(8, 13))
+		text(n, o.Title or "Info", UDim2.new(1, -70, 0, 18), UDim2.fromOffset(44, 8), 13)
+		text(n, o.Content or "", UDim2.new(1, -52, 0, 16), UDim2.fromOffset(44, 28), 11, "Sub")
+		local close = button(n, "x", UDim2.fromOffset(18, 18), UDim2.new(1, -22, 0, 4))
+		close.Activated:Connect(function() n:Destroy() end)
+		local bar = frame(n, UDim2.new(1, 0, 0, 2), UDim2.new(0, 0, 1, -2), "Accent")
+		tween(bar, dur, { Size = UDim2.new(0, 0, 0, 2) }, Enum.EasingStyle.Linear)
+		task.delay(dur, function() n:Destroy() end)
+	end
+
+	local function popup(title, w, h)
+		local p = frame(main, UDim2.fromOffset(w, h), UDim2.fromScale(0.5, 0.55), "Panel")
+		p.AnchorPoint = Vector2.new(0.5, 0.5)
+		p.Visible = false
+		p.Active = true
+		p.ZIndex = 20
+		corner(p, 8)
+		stroke(p, 0.2)
+		text(p, title, UDim2.new(1, -50, 0, 30), UDim2.fromOffset(12, 0), 14)
+		local c = button(p, "x", UDim2.fromOffset(22, 22), UDim2.new(1, -28, 0, 4))
+		c.Activated:Connect(function() p.Visible = false end)
+		local body = frame(p, UDim2.new(1, -16, 1, -38), UDim2.fromOffset(8, 32))
+		return p, scroller(body)
+	end
+
+	-- element builders, shared by every page
+	local function addElements(api, page)
+		local function row(h, name)
+			local r = frame(page, UDim2.new(1, 0, 0, h), nil, "Panel")
+			corner(r)
+			stroke(r, 0.82)
+			if name then text(r, name, UDim2.new(0.55, -10, 0, 32), UDim2.fromOffset(10, 0)) end
+			return r
+		end
+		local function call(fn, ...)
+			if fn then
+				local ok, err = pcall(fn, ...)
+				if not ok then W:Log("Error: " .. tostring(err)) end
+			end
+		end
+		function api:Section(name)
+			local l = text(page, "◢ " .. string.upper(name), UDim2.new(1, 0, 0, 20), nil, 11, "Accent")
+			return l
+		end
+		function api:Label(str)
+			local l = text(row(30), str, UDim2.new(1, -20, 1, 0), UDim2.fromOffset(10, 0))
+			return { Set = function(_, v) l.Text = v end }
+		end
+		function api:Paragraph(o)
+			local r = row(52)
+			text(r, o.Title or "", UDim2.new(1, -20, 0, 18), UDim2.fromOffset(10, 4), 13)
+			local b = text(r, o.Content or "", UDim2.new(1, -20, 0, 26), UDim2.fromOffset(10, 23), 11, "Sub")
+			b.TextWrapped = true
+			return { Set = function(_, v) b.Text = v end }
+		end
+		function api:Button(o)
+			local b = button(row(32), "", UDim2.fromScale(1, 1), nil, "Card")
+			stroke(b, 0.7)
+			text(b, o.Name, UDim2.new(1, -40, 1, 0), UDim2.fromOffset(10, 0))
+			text(b, "›", UDim2.fromOffset(20, 32), UDim2.new(1, -20, 0, 0), 18, "Accent")
+			b.Activated:Connect(function()
+				b.BackgroundTransparency = 0.5
+				tween(b, 0.3, { BackgroundTransparency = 0 })
+				call(o.Callback)
+			end)
+		end
+		function api:Toggle(o)
+			local r = row(32, o.Name)
+			local sw = button(r, "", UDim2.fromOffset(38, 18), UDim2.new(1, -48, 0, 7))
+			local knob = frame(sw, UDim2.fromOffset(14, 14), UDim2.fromOffset(2, 2), "Text")
+			corner(knob, 7)
+			corner(sw, 9)
+			local st = stroke(sw, 0.7)
+			local obj = { Value = false }
+			function obj:Set(v)
+				obj.Value = v and true or false
+				st.Transparency = obj.Value and 0 or 0.7
+				tween(knob, 0.2, { Position = UDim2.fromOffset(obj.Value and 22 or 2, 2) })
+				knob.BackgroundColor3 = obj.Value and theme.Accent or theme.Text
+				call(o.Callback, obj.Value)
+			end
+			table.insert(watchers, function() knob.BackgroundColor3 = obj.Value and theme.Accent or theme.Text end)
+			sw.Activated:Connect(function() obj:Set(not obj.Value) end)
+			if o.Default then obj:Set(true) end
+			return obj
+		end
+		function api:Slider(o)
+			local min, max, step = o.Min or 0, o.Max or 100, o.Step or 1
+			local r = row(46, o.Name)
+			local val = text(r, "", UDim2.fromOffset(60, 32), UDim2.new(1, -70, 0, 0), 12, "Accent")
+			val.TextXAlignment = Enum.TextXAlignment.Right
+			local bar = button(r, "", UDim2.new(1, -20, 0, 8), UDim2.new(0, 10, 1, -13))
+			local fill = frame(bar, UDim2.new(), nil, "Accent")
+			corner(fill, 4)
+			local obj = { Value = min }
+			function obj:Set(v, silent)
+				v = math.clamp(min + math.floor((v - min) / step + 0.5) * step, min, max)
+				obj.Value = v
+				val.Text = tostring(v) .. (o.Suffix or "")
+				fill.Size = UDim2.fromScale((v - min) / (max - min), 1)
+				if not silent then call(o.Callback, v) end
+			end
+			local down = false
+			local function at(i)
+				obj:Set(min + (max - min) * math.clamp((i.Position.X - bar.AbsolutePosition.X) / math.max(bar.AbsoluteSize.X, 1), 0, 1))
+			end
+			bar.InputBegan:Connect(function(i)
+				if pressed(i) then down = true; page.ScrollingEnabled = false; at(i) end
+			end)
+			connect(UIS.InputChanged, function(i) if down and moved(i) then at(i) end end)
+			connect(UIS.InputEnded, function(i) if pressed(i) then down = false; page.ScrollingEnabled = true end end)
+			obj:Set(o.Default or min, true)
+			return obj
+		end
+		function api:Dropdown(o)
+			local r = row(32, o.Name)
+			r.ClipsDescendants = true
+			local b = button(r, "", UDim2.new(0.45, -8, 0, 24), UDim2.new(0.55, 0, 0, 4))
+			local list = frame(r, UDim2.new(1, -16, 0, 0), UDim2.fromOffset(8, 34))
+			new("UIListLayout", { Padding = UDim.new(0, 3), SortOrder = Enum.SortOrder.LayoutOrder }, list)
+			local obj, open, items = { Value = nil }, false, {}
+			local function show()
+				r.Size = UDim2.new(1, 0, 0, open and (38 + #items * 27) or 32)
+				list.Size = UDim2.new(1, -16, 0, #items * 27)
+				b.Text = tostring(obj.Value or "Select") .. (open and "  ▲" or "  ▼")
+			end
+			function obj:Set(v) obj.Value = v; show(); call(o.Callback, v) end
+			function obj:Refresh(values)
+				for _, i in ipairs(items) do i:Destroy() end
+				items = {}
+				for _, v in ipairs(values) do
+					local it = button(list, tostring(v), UDim2.new(1, 0, 0, 24))
+					it.Activated:Connect(function() open = false; obj:Set(v) end)
+					table.insert(items, it)
+				end
+				show()
+			end
+			b.Activated:Connect(function() open = not open; show() end)
+			obj.Value = o.Default
+			obj:Refresh(o.Options or {})
+			return obj
+		end
+		function api:Input(o)
+			local r = row(32, o.Name)
+			local box = new("TextBox", { Size = UDim2.new(0.45, -8, 0, 24), Position = UDim2.new(0.55, 0, 0, 4), BorderSizePixel = 0,
+				PlaceholderText = o.Placeholder or "Type here", Text = o.Default or "", Font = Enum.Font.Gotham, TextSize = 12,
+				ClearTextOnFocus = false }, r)
+			paint(box, "BackgroundColor3", "Card")
+			paint(box, "TextColor3", "Text")
+			corner(box)
+			box.FocusLost:Connect(function() call(o.Callback, box.Text) end)
+			return { Set = function(_, v) box.Text = v end }
+		end
+		function api:Keybind(o)
+			local r = row(32, o.Name)
+			local obj = { Value = o.Default or Enum.KeyCode.E }
+			local b = button(r, obj.Value.Name, UDim2.new(0.3, 0, 0, 24), UDim2.new(0.7, -8, 0, 4))
+			local waiting = false
+			b.Activated:Connect(function() waiting = true; b.Text = "..." end)
+			connect(UIS.InputBegan, function(i, busy)
+				if waiting and i.UserInputType == Enum.UserInputType.Keyboard then
+					waiting = false
+					obj.Value = i.KeyCode
+					b.Text = i.KeyCode.Name
+					call(o.Changed, i.KeyCode)
+				elseif not busy and i.KeyCode == obj.Value then
+					call(o.Callback)
+				end
+			end)
+			return obj
+		end
+		function api:ColorPicker(o)
+			local r = row(56, o.Name)
+			local preview = frame(r, UDim2.fromOffset(24, 18), UDim2.new(1, -34, 0, 7), "Text")
+			corner(preview)
+			local obj = { Value = o.Default or RGB(255, 0, 0) }
+			function obj:Set(c) obj.Value = c; preview.BackgroundColor3 = c; call(o.Callback, c) end
+			for i = 0, 11 do
+				local c = i == 11 and Color3.new(1, 1, 1) or Color3.fromHSV(i / 11, 0.8, 1)
+				local s = button(r, "", UDim2.new(1 / 12, -4, 0, 16), UDim2.new(i / 12, 3, 0, 33))
+				s.BackgroundColor3 = c
+				s.Activated:Connect(function() obj:Set(c) end)
+			end
+			preview.BackgroundColor3 = obj.Value
+			return obj
+		end
+		return api
+	end
+
+	-- tabs
+	local function select(tab)
+		for _, t in ipairs(W.Tabs) do
+			local on = t == tab
+			t.Page.Visible = on
+			t.Stroke.Transparency = on and 0 or 0.8
+			tween(t.Nav, 0.25, { Size = UDim2.new(1, on and 0 or -8, 0, 28) })
+		end
+		tab.Page.Position = UDim2.fromOffset(24, 0)
+		tween(tab.Page, 0.3, { Position = UDim2.new() })
+	end
+
+	function W:CreateTab(o)
+		o = o or {}
+		local tab = {}
+		tab.Nav = button(side, "", UDim2.new(1, -8, 0, 28), nil, "Panel")
+		tab.Nav.LayoutOrder = o.Order or (#W.Tabs + 1)
+		tab.Stroke = stroke(tab.Nav, 0.8)
+		icon(tab.Nav, o.Icon, UDim2.fromOffset(16, 16), UDim2.fromOffset(7, 6))
+		text(tab.Nav, o.Name or "Tab", UDim2.new(1, -40, 1, 0), UDim2.fromOffset(29, 0))
+		if o.Locked then text(tab.Nav, "🔒", UDim2.fromOffset(16, 28), UDim2.new(1, -18, 0, 0), 10) end
+		tab.Page = frame(content, UDim2.fromScale(1, 1))
+		tab.Page.Visible = false
+		local count = math.clamp(o.Slots or 1, 1, 5)
+		local bar = frame(tab.Page, UDim2.new(1, 0, 0, 24))
+		bar.Visible = count > 1
+		local pages, buttons = {}, {}
+		local function showSlot(n)
+			for i = 1, count do
+				pages[i].Visible = i == n
+				buttons[i].BackgroundTransparency = i == n and 0 or 0.6
+			end
+		end
+		tab.Slots = {}
+		for i = 1, count do
+			local holderF = frame(tab.Page, UDim2.new(1, 0, 1, count > 1 and -29 or 0), UDim2.fromOffset(0, count > 1 and 29 or 0))
+			pages[i] = holderF
+			local label = (o.SlotNames and o.SlotNames[i]) or ("Slot " .. i)
+			buttons[i] = button(bar, label, UDim2.new(1 / count, -4, 1, 0), UDim2.new((i - 1) / count, 0, 0, 0))
+			buttons[i].Activated:Connect(function() showSlot(i) end)
+			tab.Slots[i] = addElements({}, scroller(holderF))
+		end
+		showSlot(1)
+		-- elements called on the tab itself go to slot 1
+		setmetatable(tab, { __index = tab.Slots[1] })
+		function tab:Slot(i) return tab.Slots[i] end
+		tab.Nav.Activated:Connect(function()
+			if o.Locked then
+				W:Notify({ Title = "Locked", Content = o.LockMessage or "Premium only", Icon = "🔒" })
+			else
+				select(tab)
+			end
+		end)
+		table.insert(W.Tabs, tab)
+		if not W.Current and not o.Locked then W.Current = tab; select(tab) end
+		return tab
+	end
+
+	function W:CreateInfoTab(o)
+		o = o or {}
+		local tab = W:CreateTab({ Name = o.Name or "Info", Icon = o.Icon or "ℹ" })
+		local page = tab.Slots[1]
+		local host = tab.Page
+		for _, c in ipairs(host:GetChildren()) do if c:IsA("Frame") then c.Size = UDim2.new(1, -130, c.Size.Y.Scale, c.Size.Y.Offset) end end
+		page:Paragraph({ Title = "Welcome back, " .. LP.DisplayName, Content = "@" .. LP.Name })
+		for _, s in ipairs(o.Socials or {}) do
+			page:Button({ Name = s.Name, Callback = function()
+				if setclipboard then setclipboard(s.Link) end
+				W:Notify({ Title = setclipboard and "Copied" or "Link", Content = s.Link })
+			end })
+		end
+		page:Paragraph({ Title = "Account age", Content = LP.AccountAge .. " days" })
+		-- rotating 3D avatar on a glowing pedestal
+		local vp = new("ViewportFrame", { Size = UDim2.new(0, 122, 1, 0), Position = UDim2.new(1, -122, 0, 0), BorderSizePixel = 0 }, host)
+		paint(vp, "BackgroundColor3", "Panel")
+		corner(vp, 8)
+		stroke(vp, 0.6)
+		local cam = new("Camera", {}, vp)
+		vp.CurrentCamera = cam
+		local world = new("WorldModel", {}, vp)
+		local model, angle = nil, 0
+		local function load(char)
+			if not char then return end
+			task.wait(1)
+			if model then model:Destroy() end
+			char.Archivable = true
+			model = char:Clone()
+			for _, d in ipairs(model:GetDescendants()) do if d:IsA("LuaSourceContainer") then d:Destroy() end end
+			model.Parent = world
+		end
+		task.spawn(load, LP.Character)
+		connect(LP.CharacterAdded, load)
+		local ring = frame(vp, UDim2.fromOffset(90, 16), UDim2.new(0.5, -45, 1, -30))
+		corner(ring, 45)
+		stroke(ring, 0).Thickness = 3
+		connect(RunService.RenderStepped, function(dt)
+			local part = model and model:FindFirstChild("HumanoidRootPart")
+			if part and main.Visible and tab.Page.Visible then
+				angle = angle + dt * 0.8
+				cam.CFrame = CFrame.lookAt(part.Position + Vector3.new(math.sin(angle) * 8, 1, math.cos(angle) * 8), part.Position)
+			end
+		end)
+		return tab
+	end
+
+	-- console
+	local conPop, conList = popup("Console", 320, 200)
+	function W:Log(msg)
+		table.insert(W.Logs, tostring(msg))
+		local l = text(conList, "> " .. tostring(msg), UDim2.new(1, 0, 0, 16), nil, 11, "Sub")
+		l.LayoutOrder = #W.Logs
+	end
+	conBtn.Activated:Connect(function() conPop.Visible = not conPop.Visible end)
+
+	-- settings
+	function W:SetTheme(name)
+		if not Library.Themes[name] then return end
+		theme = Library.Themes[name]
+		for _, p in ipairs(painted) do p[1][p[2]] = theme[p[3]] end
+		for _, f in ipairs(watchers) do f() end
+	end
+	local themeNames = {}
+	for n in pairs(Library.Themes) do table.insert(themeNames, n) end
+	table.sort(themeNames)
+	local setPop, setList = popup("Settings", 270, 240)
+	local set = addElements({}, setList)
+	set:Section("Theme")
+	set:Dropdown({ Name = "Color", Options = themeNames, Default = cfg.Theme or "Frost", Callback = function(v) W:SetTheme(v) end })
+	set:Section("Interface")
+	set:Toggle({ Name = "Particles", Default = true, Callback = function(v) particlesOn = v end })
+	set:Toggle({ Name = "3D motion", Default = true, Callback = function(v) fx = v end })
+	set:Slider({ Name = "UI size", Min = 60, Max = 130, Default = 100, Suffix = "%", Callback = function(v)
+		userScale = v / 100; scale.Scale = fit() end })
+	gear.Activated:Connect(function() setPop.Visible = not setPop.Visible end)
+
+	-- show / hide
+	local bubble = button(gui, "", UDim2.fromOffset(52, 52), UDim2.new(0, 20, 0.4, 0), "Panel")
+	bubble.Visible = false
+	corner(bubble, 26)
+	stroke(bubble, 0).Thickness = 3
+	local bImg = new("ImageLabel", { Size = UDim2.new(1, -10, 1, -10), Position = UDim2.fromOffset(5, 5), BackgroundTransparency = 1,
+		Image = cfg.Icon or av.Image }, bubble)
+	corner(bImg, 26)
+
+	local function burst()
+		if not particlesOn then return end
+		local c = holder.AbsolutePosition + holder.AbsoluteSize / 2
+		for _ = 1, 30 do
+			local p = frame(gui, UDim2.fromOffset(7, 7), UDim2.fromOffset(c.X, c.Y), "Accent")
+			corner(p, math.random(1, 4))
+			tween(p, 0.8, { Position = UDim2.fromOffset(c.X + math.random(-280, 280), c.Y + math.random(-180, 180)),
+				BackgroundTransparency = 1, Rotation = math.random(-180, 180) })
+			task.delay(0.85, function()
+				for i = #painted, 1, -1 do if painted[i][1] == p then table.remove(painted, i) end end
+				p:Destroy()
+			end)
+		end
+	end
+	local visible = true
+	function W:SetVisible(v)
+		if v == visible then return end
+		visible = v
+		bubble.Visible = not v and not isPC
+		if v then
+			holder.Visible = true
+			scale.Scale = fit() * 0.7
+			tween(scale, 0.35, { Scale = fit() }, Enum.EasingStyle.Back)
+		else
+			burst()
+			tween(scale, 0.2, { Scale = 0.01 })
+			task.delay(0.2, function() if not visible then holder.Visible = false end end)
+			if isPC then W:Notify({ Title = "Hidden", Content = "Press " .. toggleKey.Name .. " to open" }) end
+		end
+	end
+	minBtn.Activated:Connect(function() W:SetVisible(false) end)
+	drag(bubble, bubble, function() W:SetVisible(true) end)
+	connect(UIS.InputBegan, function(i, busy)
+		if not busy and i.KeyCode == toggleKey then W:SetVisible(not visible) end
+	end)
+
+	-- close with confirmation
+	function W:Destroy()
+		for _, c in ipairs(conns) do c:Disconnect() end
+		gui:Destroy()
+		if cfg.OnClose then pcall(cfg.OnClose) end
+	end
+	local ask = popup("Close the UI?", 240, 92)
+	local no = button(ask, "Cancel", UDim2.new(0.5, -14, 0, 32), UDim2.fromOffset(10, 46))
+	local yes = button(ask, "Continue", UDim2.new(0.5, -14, 0, 32), UDim2.new(0.5, 4, 0, 46))
+	no.ZIndex, yes.ZIndex = 2, 2
+	stroke(yes, 0)
+	no.Activated:Connect(function() ask.Visible = false end)
+	yes.Activated:Connect(function() burst(); W:Destroy() end)
+	xBtn.Activated:Connect(function() ask.Visible = true end)
+
+	function W:CreateConfigTab(o)
+		o = o or {}
+		local tab = W:CreateTab({ Name = o.Name or "Config", Icon = o.Icon or "✦" })
+		tab:Section("Controls")
+		tab:Keybind({ Name = "Show / hide key", Default = toggleKey, Changed = function(k)
+			task.defer(function() toggleKey = k end) end })
+		tab:Section("Appearance")
+		tab:Dropdown({ Name = "Theme", Options = themeNames, Default = cfg.Theme or "Frost", Callback = function(v) W:SetTheme(v) end })
+		return tab
+	end
+
+	-- animation loop
+	local t, frames, clock = 0, 0, 0
+	connect(RunService.RenderStepped, function(dt)
+		t, frames, clock = t + dt, frames + 1, clock + dt
+		if clock >= 0.5 then
+			fpsText.Text = tostring(math.floor(frames / clock))
+			plrText.Text = #Players:GetPlayers() .. "/" .. Players.MaxPlayers
+			frames, clock = 0, 0
+		end
+		if not holder.Visible then return end
+		shine.Rotation = (t * 90) % 360
+		for i, p in ipairs(orbit) do
+			p.Visible = particlesOn
+			local a = t * 0.35 + i / #orbit * math.pi * 2
+			local wob = 1 + math.sin(t * 2 + i) * 0.04
+			p.Position = UDim2.new(0.5, math.cos(a) * 325 * wob, 0.5, math.sin(a) * 205 * wob)
+			p.Rotation = math.deg(a) + 90
+			p.BackgroundTransparency = 0.25 + 0.5 * math.abs(math.sin(t + i))
+		end
+		local x, y = 0, 0
+		if fx then
+			if isPC then
+				local m, v = UIS:GetMouseLocation(), workspace.CurrentCamera.ViewportSize
+				x, y = (m.X / v.X - 0.5) * 16, (m.Y / v.Y - 0.5) * 12
+			else
+				x, y = math.sin(t * 0.9) * 4, math.cos(t * 1.2) * 4
+			end
+		end
+		for i, l in ipairs(layers) do
+			l.Position = UDim2.new(0.5, -x * i * 0.45, 0.5, -y * i * 0.45)
+		end
+		main.Position = UDim2.fromOffset(10 + x * 0.35, 10 + y * 0.35)
+	end)
+
+	scale.Scale = fit() * 0.6
+	tween(scale, 0.45, { Scale = fit() }, Enum.EasingStyle.Back)
+	return W
+end
+
+return Library
