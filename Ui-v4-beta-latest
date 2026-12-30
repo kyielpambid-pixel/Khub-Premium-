@@ -874,7 +874,7 @@ local ICONS = {
 	down = 10709790948, play = 10734923549, gear = 10734950309, brush = 10734910430, copy = 10709812159, moon = 10734897102, box = 10709782497, shield = 10734951847,
 }
 
-local settings = { Theme = CONFIG.Theme, ThreeD = true, Particles = true, Motion = true, Size = 100, Saved = {} }
+local settings = { Theme = CONFIG.Theme, FpsBar = true, Float = true, FloatIcon = tostring(CONFIG.FloatIcon or ""), ThreeD = true, Particles = true, Motion = true, Size = 100, Saved = {} }
 
 ------------------------------------------------------------------ SMALL HELPERS
 
@@ -1557,7 +1557,7 @@ function Tab:Section(title, side)
 	local card = panel({ Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = self.order, Parent = where })
 	heading(title, card)
 	local inside = clear({ Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, ZIndex = 2, Parent = card }, { list(5), pad(10, 38, 10, 10) })
-	return setmetatable({ card = inside, tab = self, count = 0 }, Section)
+	return setmetatable({ card = inside, tab = self, title = tostring(title), count = 0 }, Section)
 end
 
 ------------------------------------------------------------------ BUTTONS, SWITCHES AND SO ON
@@ -1613,6 +1613,19 @@ local function keep(options, value)
 	end
 end
 
+local saveable, ids = {}, {}
+local function track(section, options, kind, control)
+	if section.tab.title == "Settings" or options.NoSave then
+		return
+	end
+	local id = section.tab.title .. "/" .. section.title .. "/" .. (options.Name or kind)
+	ids[id] = (ids[id] or 0) + 1
+	if ids[id] > 1 then
+		id = id .. "#" .. ids[id]
+	end
+	table.insert(saveable, { id = id, kind = kind, control = control })
+end
+
 -- section:Button({ Name = "Say Hi", Info = "A small text", Callback = function() end })
 function Section:Button(options)
 	local line = row(self, options)
@@ -1650,6 +1663,7 @@ function Section:Toggle(options)
 	hover(press(line, function()
 		control:Set(not value)
 	end), line)
+	track(self, options, "Toggle", control)
 	return control
 end
 
@@ -1706,6 +1720,7 @@ function Section:Slider(options)
 		end
 		move(knob, 0.25, { Size = UDim2.fromOffset(17, 17) })
 	end)
+	track(self, options, "Slider", control)
 	return control
 end
 
@@ -1713,20 +1728,24 @@ end
 function Section:Dropdown(options)
 	local line, value, isOpen = row(self, options), first(options, options.Options[1]), false
 	line.ClipsDescendants = true
-	local shown = label({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -34, 0, 0), Size = UDim2.fromOffset(110, 44), Text = tostring(value), FontFace = STRONG, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Right, Parent = line })
+	local shown = label({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -34, 0, 0), Size = UDim2.fromOffset(110, 44), Text = "-", FontFace = STRONG, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Right, Parent = line })
 	paint(shown, "TextColor3", "Soft")
 	local arrow = icon("down", 15, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 15), ImageColor3 = MUTED, Parent = line })
-	local choices = clear({ Position = UDim2.fromOffset(8, 44), Size = UDim2.new(1, -16, 0, #options.Options * 34), Parent = line }, { list(2) })
-	local control, marks = {}, {}
+	local choices = make("ScrollingFrame", {
+		BackgroundTransparency = 1, BorderSizePixel = 0, Position = UDim2.fromOffset(8, 44), Size = UDim2.new(1, -16, 0, 0),
+		CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollingDirection = Enum.ScrollingDirection.Y,
+		ScrollBarThickness = 3, Parent = line,
+	}, { list(2) })
+	local control, marks, tall = {}, {}, 0
 	local function open(now)
 		isOpen = now
-		move(line, 0.35, { Size = UDim2.new(1, 0, 0, isOpen and 50 + #options.Options * 34 or 44) })
+		move(line, 0.35, { Size = UDim2.new(1, 0, 0, isOpen and 50 + tall or 44) })
 		move(arrow, 0.35, { Rotation = isOpen and 180 or 0 })
 	end
 	local function show()
-		shown.Text = tostring(value)
+		shown.Text = value == nil and "-" or tostring(value)
 		for option, back in marks do
-			move(back, 0.2, { BackgroundTransparency = option == value and 0.75 or 1 })
+			back.BackgroundTransparency = option == value and 0.75 or 1
 		end
 	end
 	function control:Set(now)
@@ -1738,21 +1757,35 @@ function Section:Dropdown(options)
 	function control:Get()
 		return value
 	end
-	for i, option in options.Options do
-		local back = box({ Size = UDim2.new(1, 0, 0, 32), LayoutOrder = i, Parent = choices }, { round(2), label({ Position = UDim2.fromOffset(12, 0), Size = UDim2.new(1, -24, 1, 0), Text = tostring(option), TextSize = 13 }) })
-		paint(back, "BackgroundColor3", "Accent")
-		marks[option] = back
-		press(back, function()
-			control:Set(option)
-			open(false)
-		end).ZIndex = 30
+	function control:Refresh(newOptions, selected)
+		for _, back in marks do
+			back:Destroy()
+		end
+		table.clear(marks)
+		for i, option in newOptions do
+			local back = box({ Size = UDim2.new(1, -6, 0, 32), LayoutOrder = i, Parent = choices }, { round(2), label({ Position = UDim2.fromOffset(12, 0), Size = UDim2.new(1, -24, 1, 0), Text = tostring(option), TextSize = 13 }) })
+			paint(back, "BackgroundColor3", "Accent")
+			marks[option] = back
+			press(back, function()
+				control:Set(option)
+				open(false)
+			end).ZIndex = 30
+		end
+		tall = math.min(#newOptions, 5) * 34
+		choices.Size = UDim2.new(1, -16, 0, tall)
+		if selected ~= nil then
+			value = selected
+		end
+		show()
+		open(isOpen)
 	end
-	show()
+	control:Refresh(options.Options)
 	local head = press(line, function()
 		open(not isOpen)
 	end)
 	head.Size = UDim2.new(1, 0, 0, 44)
 	hover(head, line)
+	track(self, options, "Dropdown", control)
 	return control
 end
 
@@ -1774,7 +1807,13 @@ function Section:Input(options)
 		keep(options, typed.Text)
 		tell(options, typed.Text)
 	end)
-	return { Get = function() return typed.Text end, Set = function(_, text) typed.Text = text end }
+	local control = { Get = function() return typed.Text end, Set = function(_, text)
+		typed.Text = text
+		keep(options, text)
+		tell(options, text)
+	end }
+	track(self, options, "Input", control)
+	return control
 end
 
 -- section:Keybind({ Name = "Open", Default = Enum.KeyCode.F, Callback = function() end, Changed = function(key) end })
@@ -1809,6 +1848,24 @@ function Section:Keybind(options)
 	if options.Changed then
 		options.Changed(key)
 	end
+	local control = {}
+	function control:Get()
+		return key.Name
+	end
+	function control:Set(name)
+		local found = safely(function() return Enum.KeyCode[name] end)
+		if not found then
+			return
+		end
+		key = found
+		shown.Text = keyName(key)
+		keep(options, key.Name)
+		if options.Changed then
+			options.Changed(key)
+		end
+	end
+	track(self, options, "Keybind", control)
+	return control
 end
 
 -- section:Text("Some words")
@@ -2231,9 +2288,84 @@ do
 		end
 	end)
 end
+-- ready turns true after the intro
+local ready = false
+do
+	-- your own picture on the floating icon
+	local own = make("ImageLabel", { BackgroundColor3 = BLACK, BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.78, 0.78), Visible = false, ZIndex = 6, Parent = orb }, { make("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+
+	-- the long round bar on top, shown while the menu is closed
+	local bar = make("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 8), Size = UDim2.fromOffset(280, 40), BackgroundTransparency = 0.08, BorderSizePixel = 0, Visible = false, ZIndex = 8, Parent = screen }, { make("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+	paint(bar, "BackgroundColor3", "Base")
+	local rim = make("UIStroke", { Thickness = 2, Parent = bar })
+	paint(rim, "Color", "Accent")
+	local dot = make("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(19, 20), Size = UDim2.fromOffset(9, 9), BorderSizePixel = 0, ZIndex = 9, Parent = bar }, { make("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+	paint(dot, "BackgroundColor3", "Accent")
+	label({ Position = UDim2.fromOffset(32, 0), Size = UDim2.fromOffset(86, 40), Text = CONFIG.Name, FontFace = TITLE, TextSize = 13, ZIndex = 9, Parent = bar })
+	local number = label({ Position = UDim2.fromOffset(210, 0), Size = UDim2.fromOffset(60, 40), Text = "-- FPS", FontFace = TITLE, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 9, Parent = bar })
+
+	-- heart monitor line
+	local lines = {}
+	for i = 1, 40 do
+		lines[i] = make("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), BorderSizePixel = 0, ZIndex = 9, Parent = bar })
+		paint(lines[i], "BackgroundColor3", "Soft")
+	end
+	local function beat(x)
+		x = x % 1
+		local points = { { 0, 0 }, { 0.3, 0 }, { 0.38, 0.2 }, { 0.44, -0.35 }, { 0.5, 1 }, { 0.57, -0.6 }, { 0.64, 0 }, { 0.76, 0.3 }, { 0.86, 0 }, { 1, 0 } }
+		for i = 2, #points do
+			local a, b = points[i - 1], points[i]
+			if x <= b[1] then
+				return a[2] + (b[2] - a[2]) * (x - a[1]) / (b[1] - a[1])
+			end
+		end
+		return 0
+	end
+
+	press(bar, function()
+		toggle(true)
+	end)
+
+	local frames, last = 0, os.clock()
+	on(RunService.RenderStepped, function()
+		local now = os.clock()
+		local floating = ready and touch and settings.Float
+		orb.Visible = floating
+		-- a phone must always keep one way to open the menu
+		bar.Visible = ready and not isOpen and (settings.FpsBar or (touch and not settings.Float))
+		local picture = tostring(settings.FloatIcon or "")
+		own.Visible = picture ~= ""
+		if picture ~= "" then
+			own.Image = picture:match("^%d+$") and "rbxassetid://" .. picture or picture
+		end
+		frames += 1
+		if now - last >= 0.5 then
+			local fps = math.round(frames / (now - last))
+			frames, last = 0, now
+			number.Text = fps .. " FPS"
+			number.TextColor3 = fps >= 45 and KINDS.Good or fps >= 25 and KINDS.Warn or KINDS.Bad
+		end
+		if not bar.Visible then
+			return
+		end
+		local size = 7 + math.max(0, beat(now * 1.1)) * 6
+		dot.Size = UDim2.fromOffset(size, size)
+		for i, line in lines do
+			local x1, x2 = (i - 1) * 2.2, i * 2.2
+			local y1 = 20 - beat((i - 1) / 40 - now * 1.1) * 12
+			local y2 = 20 - beat(i / 40 - now * 1.1) * 12
+			local way = Vector2.new(x2 - x1, y2 - y1)
+			line.Position = UDim2.fromOffset(118 + (x1 + x2) / 2, (y1 + y2) / 2)
+			line.Size = UDim2.fromOffset(way.Magnitude + 1, 2)
+			line.Rotation = math.deg(math.atan2(way.Y, way.X))
+			line.BackgroundTransparency = 1 - i / 40
+		end
+	end)
+end
+
 topButton("x", 800, function()
 	toggle(false)
-	UI:Notify({ Title = "Menu Closed", Text = touch and "Tap the eyes to open it" or "Press " .. keyName() .. " or the eyes to open it" })
+	UI:Notify({ Title = "Menu Closed", Text = touch and "Tap the icon or the top bar to open it" or "Press " .. keyName() .. " or click the top bar" })
 end)
 
 ------------------------------------------------------------------ SETTINGS AND CONSOLE (they go under your own tabs)
@@ -2276,6 +2408,79 @@ local function lastTabs()
 	setting("3D Window", "Stands in the game and moves", "ThreeD", layout)
 	setting("Particles", "Ashes, light ring and circle", "Particles")
 	setting("Animations", "Turn off on a slow phone", "Motion")
+	do
+		local config = setup:Section("Config", 1)
+		local FILE = "KyielUI_Profiles_" .. game.PlaceId .. ".json"
+		local profiles = safely(function() return HttpService:JSONDecode(readfile(FILE)) end) or {}
+		local function store()
+			if not writefile then
+				return false
+			end
+			return pcall(function() writefile(FILE, HttpService:JSONEncode(profiles)) end)
+		end
+		local function names()
+			local all = {}
+			for name in profiles do
+				table.insert(all, name)
+			end
+			table.sort(all)
+			return all
+		end
+		local function note(title, text, kind)
+			UI:Notify({ Title = title, Text = text, Kind = kind or "Good" })
+		end
+		local typed = config:Input({ Name = "Config Name", Placeholder = "Name" })
+		local picker
+		config:Button({ Name = "Save Profile", Label = "Save", Callback = function()
+			local name = typed:Get():match("^%s*(.-)%s*$")
+			if name == "" then
+				name = picker:Get() or ""
+			end
+			if name == "" then
+				return note("No Name", "Type a config name first", "Warn")
+			end
+			local values = {}
+			for _, item in saveable do
+				values[item.id] = item.control:Get()
+			end
+			profiles[name] = { theme = settings.Theme, values = values }
+			local kept = store()
+			picker:Refresh(names(), name)
+			note("Saved", kept and name or name .. " (this session only)")
+		end })
+		picker = config:Dropdown({ Name = "Profiles", Options = names() })
+		config:Button({ Name = "Load Profile", Label = "Load", Callback = function()
+			local profile = profiles[picker:Get() or ""]
+			if not profile then
+				return note("No Profile", "Select a profile first", "Warn")
+			end
+			setTheme(profile.theme)
+			-- toggles go last, so they start with the right numbers and choices
+			for pass = 1, 2 do
+				for _, item in saveable do
+					local value = profile.values[item.id]
+					if value ~= nil and (item.kind == "Toggle") == (pass == 2) and item.control:Get() ~= value then
+						item.control:Set(value)
+					end
+				end
+			end
+			note("Loaded", picker:Get())
+		end })
+		config:Button({ Name = "Delete Profile", Label = "Delete", Callback = function()
+			local name = picker:Get()
+			if not name or not profiles[name] then
+				return note("No Profile", "Select a profile first", "Warn")
+			end
+			profiles[name] = nil
+			store()
+			local left = names()
+			picker:Refresh(left, left[1])
+			if not left[1] then
+				picker:Refresh(left, "-")
+			end
+			note("Deleted", name)
+		end })
+	end
 	look = setup:Section("Control", 2)
 	look:Slider({ Name = "Window Size", Min = 70, Max = 115, Step = 5, Default = settings.Size, Suffix = "%", Callback = function(value)
 		settings.Size = value
@@ -2286,6 +2491,20 @@ local function lastTabs()
 	end, Changed = function(key)
 		CONFIG.OpenKey = key
 	end })
+	look:Toggle({ Name = "FPS Bar", Info = "Top bar while closed", Default = settings.FpsBar, Callback = function(value)
+		settings.FpsBar = value
+		save()
+	end })
+	if touch then
+		look:Toggle({ Name = "Floating Icon", Info = "Round button", Default = settings.Float, Callback = function(value)
+			settings.Float = value
+			save()
+		end })
+		look:Input({ Name = "Icon Image ID", Placeholder = "Image ID", Default = settings.FloatIcon, Callback = function(text)
+			settings.FloatIcon = text:match("%d+") or ""
+			save()
+		end })
+	end
 	look:Button({ Name = "Center The Window", Label = "Center", Callback = function()
 		offset = Vector2.zero
 	end })
@@ -2659,7 +2878,7 @@ local function intro()
 			move(tab.holder, 0.6, { Position = UDim2.fromOffset(current == tab and 26 or 12, tab.y) }, Enum.EasingStyle.Back)
 		end)
 	end
-	orb.Visible = true
+	ready = true
 	orb.Size = UDim2.fromOffset(0, 0)
 	move(orb, 0.6, { Size = UDim2.fromOffset(60, 60) }, Enum.EasingStyle.Back)
 end
@@ -2672,7 +2891,7 @@ function UI:Start()
 	task.spawn(function()
 		intro()
 		if alive then
-			UI:Notify({ Title = "Ready", Text = touch and "Tap the eyes to hide it" or keyName() .. " opens and closes it", Kind = "Good" })
+			UI:Notify({ Title = "Ready", Text = touch and "Tap the floating icon to hide it" or keyName() .. " opens and closes it", Kind = "Good" })
 		end
 	end)
 end
