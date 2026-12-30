@@ -1,0 +1,2690 @@
+--[[
+	KYIEL UI
+	local UI = loadstring(game:HttpGet("https://raw.githubusercontent.com/USERNAME/KyielUI/main/KyielUI.lua"))()
+
+	Based on Shadow UI by Shadow Scripts (https://shadowscripts.pages.dev)
+	How to add tabs and everything: README.md
+]]
+
+local CONFIG = {
+	Name = "KYIEL UI",
+	Version = "1.0",
+	Discord = "https://discord.gg/EKPb7BRDH8",
+	YouTube = "https://www.youtube.com/@kyielpambid",
+	Theme = "Amethyst",
+	OpenKey = Enum.KeyCode.RightShift, -- opens and closes the menu on a computer
+	Pictures = {}, -- only if you uploaded the pictures to Roblox yourself: { knight = "rbxassetid://123" }
+}
+
+-- Settings you give before loading win over the ones above
+for key, value in (getgenv and getgenv() or _G).KyielConfig or {} do
+	CONFIG[key] = value
+end
+
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local RunService = game:GetService("RunService")
+local UserInput = game:GetService("UserInputService")
+local HttpService = game:GetService("HttpService")
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+
+-- Started a second time? Then the old menu goes away first
+for _, name in { "KyielUI", "KyielUI3D", "KyielUIBack" } do
+	local old = playerGui:FindFirstChild(name)
+	if old then
+		old:Destroy()
+	end
+end
+
+------------------------------------------------------------------ LOOK
+
+local function rgb(hex)
+	return Color3.fromRGB(math.floor(hex / 65536) % 256, math.floor(hex / 256) % 256, hex % 256)
+end
+
+-- Accent = buttons and light, Soft = the light version of it, Base = background, Panel = boxes
+local THEMES = {
+	{ "Amethyst", Accent = rgb(0x9B5CFF), Soft = rgb(0xD5B8FF), Base = rgb(0x0A0711), Panel = rgb(0x171023) },
+	{ "Crimson", Accent = rgb(0xFF3355), Soft = rgb(0xFFB3BF), Base = rgb(0x0D0608), Panel = rgb(0x210D13) },
+	{ "Ocean", Accent = rgb(0x2E8BFF), Soft = rgb(0xAFD3FF), Base = rgb(0x050912), Panel = rgb(0x0C1728) },
+	{ "Emerald", Accent = rgb(0x1FD182), Soft = rgb(0xA9F5D0), Base = rgb(0x050C09), Panel = rgb(0x0B1E17) },
+	{ "Gold", Accent = rgb(0xF2B134), Soft = rgb(0xFFE3A6), Base = rgb(0x0C0905), Panel = rgb(0x1F180B) },
+	{ "Sakura", Accent = rgb(0xFF6FB5), Soft = rgb(0xFFCBE4), Base = rgb(0x0E070B), Panel = rgb(0x24101B) },
+	{ "Ice", Accent = rgb(0x5CE1FF), Soft = rgb(0xCDF5FF), Base = rgb(0x060B0E), Panel = rgb(0x0E1D24) },
+	{ "Sunset", Accent = rgb(0xFF7A3D), Soft = rgb(0xFFCBB0), Base = rgb(0x0E0805), Panel = rgb(0x25140C) },
+	{ "Royal", Accent = rgb(0x5B63FF), Soft = rgb(0xC0C3FF), Base = rgb(0x06060F), Panel = rgb(0x101126) },
+	{ "Toxic", Accent = rgb(0xA6F03C), Soft = rgb(0xDDFAB0), Base = rgb(0x090C05), Panel = rgb(0x161F0C) },
+	{ "Rose", Accent = rgb(0xE8607A), Soft = rgb(0xF9C6CF), Base = rgb(0x0C0709), Panel = rgb(0x201217) },
+	{ "Mono", Accent = rgb(0x8C8C98), Soft = rgb(0xF2F2F6), Base = rgb(0x08080A), Panel = rgb(0x16161A) },
+}
+for _, one in THEMES do
+	one.Art = one.Accent:Lerp(one.Soft, 0.22) -- the color of the picture
+end
+local WHITE, BLACK = Color3.new(1, 1, 1), Color3.new(0, 0, 0)
+local TEXT, MUTED = rgb(0xF4F1FA), rgb(0xA79FB8)
+local KINDS = { Good = rgb(0x35D07F), Warn = rgb(0xFFB648), Bad = rgb(0xFF4D5E) }
+
+local BODY = "rbxasset://fonts/families/Montserrat.json"
+local REGULAR = Font.new(BODY, Enum.FontWeight.Medium)
+local STRONG = Font.new(BODY, Enum.FontWeight.SemiBold)
+local HEAVY = Font.new(BODY, Enum.FontWeight.Bold)
+local TITLE = Font.new("rbxasset://fonts/families/Oswald.json", Enum.FontWeight.Bold)
+local MONO = Font.new("rbxasset://fonts/families/RobotoMono.json")
+local WORDS = 1.18 -- makes all words bigger or smaller
+
+local ICONS = {
+	["accessibility"] = 10709751939,
+	["air-vent"] = 10709752131,
+	["airplay"] = 10709752254,
+	["alarm-check"] = 10709752405,
+	["alarm-clock"] = 10709752630,
+	["alarm-clock-off"] = 10709752508,
+	["alarm-minus"] = 10709752732,
+	["alarm-plus"] = 10709752825,
+	["album"] = 10709752906,
+	["alert-circle"] = 10709752996,
+	["alert-octagon"] = 10709753064,
+	["alert-triangle"] = 10709753149,
+	["align-center"] = 10709753570,
+	["align-center-horizontal"] = 10709753272,
+	["align-center-vertical"] = 10709753421,
+	["align-end-horizontal"] = 10709753692,
+	["align-end-vertical"] = 10709753808,
+	["align-horizontal-distribute-center"] = 10747779791,
+	["align-horizontal-distribute-end"] = 10747784534,
+	["align-horizontal-distribute-start"] = 10709754118,
+	["align-horizontal-justify-center"] = 10709754204,
+	["align-horizontal-justify-end"] = 10709754317,
+	["align-horizontal-justify-start"] = 10709754436,
+	["align-horizontal-space-around"] = 10709754590,
+	["align-horizontal-space-between"] = 10709754749,
+	["align-justify"] = 10709759610,
+	["align-left"] = 10709759764,
+	["align-right"] = 10709759895,
+	["align-start-horizontal"] = 10709760051,
+	["align-start-vertical"] = 10709760244,
+	["align-vertical-distribute-center"] = 10709760351,
+	["align-vertical-distribute-end"] = 10709760434,
+	["align-vertical-distribute-start"] = 10709760612,
+	["align-vertical-justify-center"] = 10709760814,
+	["align-vertical-justify-end"] = 10709761003,
+	["align-vertical-justify-start"] = 10709761176,
+	["align-vertical-space-around"] = 10709761324,
+	["align-vertical-space-between"] = 10709761434,
+	["anchor"] = 10709761530,
+	["angry"] = 10709761629,
+	["annoyed"] = 10709761722,
+	["aperture"] = 10709761813,
+	["apple"] = 10709761889,
+	["archive"] = 10709762233,
+	["archive-restore"] = 10709762058,
+	["armchair"] = 10709762327,
+	["arrow-big-down"] = 10747796644,
+	["arrow-big-left"] = 10709762574,
+	["arrow-big-right"] = 10709762727,
+	["arrow-big-up"] = 10709762879,
+	["arrow-down"] = 10709767827,
+	["arrow-down-circle"] = 10709763034,
+	["arrow-down-left"] = 10709767656,
+	["arrow-down-right"] = 10709767750,
+	["arrow-left"] = 10709768114,
+	["arrow-left-circle"] = 10709767936,
+	["arrow-left-right"] = 10709768019,
+	["arrow-right"] = 10709768347,
+	["arrow-right-circle"] = 10709768226,
+	["arrow-up"] = 10709768939,
+	["arrow-up-circle"] = 10709768432,
+	["arrow-up-down"] = 10709768538,
+	["arrow-up-left"] = 10709768661,
+	["arrow-up-right"] = 10709768787,
+	["asterisk"] = 10709769095,
+	["at-sign"] = 10709769286,
+	["award"] = 10709769406,
+	["axe"] = 10709769508,
+	["axis-3d"] = 10709769598,
+	["baby"] = 10709769732,
+	["backpack"] = 10709769841,
+	["baggage-claim"] = 10709769935,
+	["banana"] = 10709770005,
+	["banknote"] = 10709770178,
+	["bar-chart"] = 10709773755,
+	["bar-chart-2"] = 10709770317,
+	["bar-chart-3"] = 10709770431,
+	["bar-chart-4"] = 10709770560,
+	["bar-chart-horizontal"] = 10709773669,
+	["barcode"] = 10747360675,
+	["baseline"] = 10709773863,
+	["bath"] = 10709773963,
+	["battery"] = 10709774640,
+	["battery-charging"] = 10709774068,
+	["battery-full"] = 10709774206,
+	["battery-low"] = 10709774370,
+	["battery-medium"] = 10709774513,
+	["beaker"] = 10709774756,
+	["bed"] = 10709775036,
+	["bed-double"] = 10709774864,
+	["bed-single"] = 10709774968,
+	["beer"] = 10709775167,
+	["bell-minus"] = 10709775241,
+	["bell-off"] = 10709775320,
+	["bell-plus"] = 10709775448,
+	["bell-ring"] = 10709775560,
+	["bike"] = 10709775894,
+	["binary"] = 10709776050,
+	["bitcoin"] = 10709776126,
+	["bluetooth"] = 10709776655,
+	["bluetooth-connected"] = 10709776240,
+	["bluetooth-off"] = 10709776344,
+	["bluetooth-searching"] = 10709776501,
+	["bold"] = 10747813908,
+	["bomb"] = 10709781460,
+	["bone"] = 10709781605,
+	["book"] = 10709781824,
+	["book-open"] = 10709781717,
+	["bookmark"] = 10709782154,
+	["bookmark-minus"] = 10709781919,
+	["bookmark-plus"] = 10709782044,
+	["bot"] = 10709782230,
+	["box-select"] = 10709782342,
+	["boxes"] = 10709782582,
+	["briefcase"] = 10709782662,
+	["bug"] = 10709782845,
+	["building"] = 10709783051,
+	["building-2"] = 10709782939,
+	["bus"] = 10709783137,
+	["cake"] = 10709783217,
+	["calculator"] = 10709783311,
+	["calendar"] = 10709789505,
+	["calendar-check"] = 10709783474,
+	["calendar-check-2"] = 10709783392,
+	["calendar-clock"] = 10709783577,
+	["calendar-days"] = 10709783673,
+	["calendar-heart"] = 10709783835,
+	["calendar-minus"] = 10709783959,
+	["calendar-off"] = 10709788784,
+	["calendar-plus"] = 10709788937,
+	["calendar-range"] = 10709789053,
+	["calendar-search"] = 10709789200,
+	["calendar-x"] = 10709789407,
+	["calendar-x-2"] = 10709789329,
+	["camera"] = 10709789686,
+	["camera-off"] = 10747822677,
+	["car"] = 10709789810,
+	["carrot"] = 10709789960,
+	["cast"] = 10709790097,
+	["charge"] = 10709790202,
+	["check-circle"] = 10709790387,
+	["check-circle-2"] = 10709790298,
+	["check-square"] = 10709790537,
+	["chef-hat"] = 10709790757,
+	["cherry"] = 10709790875,
+	["chevron-down"] = 10709790948,
+	["chevron-first"] = 10709791015,
+	["chevron-last"] = 10709791130,
+	["chevron-left"] = 10709791281,
+	["chevron-right"] = 10709791437,
+	["chevron-up"] = 10709791523,
+	["chevrons-down"] = 10709796864,
+	["chevrons-down-up"] = 10709791632,
+	["chevrons-left"] = 10709797151,
+	["chevrons-left-right"] = 10709797006,
+	["chevrons-right"] = 10709797382,
+	["chevrons-right-left"] = 10709797274,
+	["chevrons-up"] = 10709797622,
+	["chevrons-up-down"] = 10709797508,
+	["chrome"] = 10709797725,
+	["circle"] = 10709798174,
+	["circle-dot"] = 10709797837,
+	["circle-ellipsis"] = 10709797985,
+	["circle-slashed"] = 10709798100,
+	["citrus"] = 10709798276,
+	["clapperboard"] = 10709798350,
+	["clipboard"] = 10709799288,
+	["clipboard-check"] = 10709798443,
+	["clipboard-copy"] = 10709798574,
+	["clipboard-edit"] = 10709798682,
+	["clipboard-list"] = 10709798792,
+	["clipboard-signature"] = 10709798890,
+	["clipboard-type"] = 10709798999,
+	["clipboard-x"] = 10709799124,
+	["clock-1"] = 10709799535,
+	["clock-10"] = 10709799718,
+	["clock-11"] = 10709799818,
+	["clock-12"] = 10709799962,
+	["clock-2"] = 10709803876,
+	["clock-3"] = 10709803989,
+	["clock-4"] = 10709804164,
+	["clock-5"] = 10709804291,
+	["clock-6"] = 10709804435,
+	["clock-7"] = 10709804599,
+	["clock-8"] = 10709804784,
+	["clock-9"] = 10709804996,
+	["cloud"] = 10709806740,
+	["cloud-cog"] = 10709805262,
+	["cloud-drizzle"] = 10709805371,
+	["cloud-fog"] = 10709805477,
+	["cloud-hail"] = 10709805596,
+	["cloud-lightning"] = 10709805727,
+	["cloud-moon"] = 10709805942,
+	["cloud-moon-rain"] = 10709805838,
+	["cloud-off"] = 10709806060,
+	["cloud-rain"] = 10709806277,
+	["cloud-rain-wind"] = 10709806166,
+	["cloud-snow"] = 10709806374,
+	["cloud-sun"] = 10709806631,
+	["cloud-sun-rain"] = 10709806475,
+	["cloudy"] = 10709806859,
+	["clover"] = 10709806995,
+	["code-2"] = 10709807111,
+	["codepen"] = 10709810534,
+	["codesandbox"] = 10709810676,
+	["coffee"] = 10709810814,
+	["cog"] = 10709810948,
+	["coins"] = 10709811110,
+	["columns"] = 10709811261,
+	["command"] = 10709811365,
+	["compass"] = 10709811445,
+	["component"] = 10709811595,
+	["concierge-bell"] = 10709811706,
+	["connection"] = 10747361219,
+	["contact"] = 10709811834,
+	["contrast"] = 10709811939,
+	["cookie"] = 10709812067,
+	["copyleft"] = 10709812251,
+	["copyright"] = 10709812311,
+	["corner-down-left"] = 10709812396,
+	["corner-down-right"] = 10709812485,
+	["corner-left-down"] = 10709812632,
+	["corner-left-up"] = 10709812784,
+	["corner-right-down"] = 10709812939,
+	["corner-right-up"] = 10709813094,
+	["corner-up-left"] = 10709813185,
+	["corner-up-right"] = 10709813281,
+	["cpu"] = 10709813383,
+	["croissant"] = 10709818125,
+	["crop"] = 10709818245,
+	["cross"] = 10709818399,
+	["crosshair"] = 10709818534,
+	["crown"] = 10709818626,
+	["cup-soda"] = 10709818763,
+	["curly-braces"] = 10709818847,
+	["currency"] = 10709818931,
+	["database"] = 10709818996,
+	["delete"] = 10709819059,
+	["diamond"] = 10709819149,
+	["dice-1"] = 10709819266,
+	["dice-2"] = 10709819361,
+	["dice-3"] = 10709819508,
+	["dice-4"] = 10709819670,
+	["dice-5"] = 10709819801,
+	["dice-6"] = 10709819896,
+	["dices"] = 10723343321,
+	["diff"] = 10723343416,
+	["disc"] = 10723343537,
+	["divide"] = 10723343805,
+	["divide-circle"] = 10723343636,
+	["divide-square"] = 10723343737,
+	["dollar-sign"] = 10723343958,
+	["download"] = 10723344270,
+	["download-cloud"] = 10723344088,
+	["droplet"] = 10723344432,
+	["droplets"] = 10734883356,
+	["drumstick"] = 10723344737,
+	["edit"] = 10734883598,
+	["edit-2"] = 10723344885,
+	["edit-3"] = 10723345088,
+	["egg"] = 10723345518,
+	["egg-fried"] = 10723345347,
+	["electricity"] = 10723345749,
+	["electricity-off"] = 10723345643,
+	["equal"] = 10723345990,
+	["equal-not"] = 10723345866,
+	["eraser"] = 10723346158,
+	["euro"] = 10723346372,
+	["expand"] = 10723346553,
+	["external-link"] = 10723346684,
+	["eye"] = 10723346959,
+	["eye-off"] = 10723346871,
+	["factory"] = 10723347051,
+	["fan"] = 10723354359,
+	["fast-forward"] = 10723354521,
+	["feather"] = 10723354671,
+	["figma"] = 10723354801,
+	["file"] = 10723374641,
+	["file-archive"] = 10723354921,
+	["file-audio"] = 10723355148,
+	["file-audio-2"] = 10723355026,
+	["file-axis-3d"] = 10723355272,
+	["file-badge"] = 10723355622,
+	["file-badge-2"] = 10723355451,
+	["file-bar-chart"] = 10723355887,
+	["file-bar-chart-2"] = 10723355746,
+	["file-box"] = 10723355989,
+	["file-check"] = 10723356210,
+	["file-check-2"] = 10723356100,
+	["file-clock"] = 10723356329,
+	["file-code"] = 10723356507,
+	["file-cog"] = 10723356830,
+	["file-cog-2"] = 10723356676,
+	["file-diff"] = 10723357039,
+	["file-digit"] = 10723357151,
+	["file-down"] = 10723357322,
+	["file-edit"] = 10723357495,
+	["file-heart"] = 10723357637,
+	["file-image"] = 10723357790,
+	["file-input"] = 10723357933,
+	["file-json"] = 10723364435,
+	["file-json-2"] = 10723364361,
+	["file-key"] = 10723364605,
+	["file-key-2"] = 10723364515,
+	["file-line-chart"] = 10723364725,
+	["file-lock"] = 10723364957,
+	["file-lock-2"] = 10723364861,
+	["file-minus"] = 10723365254,
+	["file-minus-2"] = 10723365086,
+	["file-output"] = 10723365457,
+	["file-pie-chart"] = 10723365598,
+	["file-plus"] = 10723365877,
+	["file-plus-2"] = 10723365766,
+	["file-question"] = 10723365987,
+	["file-scan"] = 10723366167,
+	["file-search"] = 10723366550,
+	["file-search-2"] = 10723366340,
+	["file-signature"] = 10723366741,
+	["file-spreadsheet"] = 10723366962,
+	["file-symlink"] = 10723367098,
+	["file-terminal"] = 10723367244,
+	["file-text"] = 10723367380,
+	["file-type"] = 10723367606,
+	["file-type-2"] = 10723367509,
+	["file-up"] = 10723367734,
+	["file-video"] = 10723373884,
+	["file-video-2"] = 10723367834,
+	["file-volume"] = 10723374172,
+	["file-volume-2"] = 10723374030,
+	["file-warning"] = 10723374276,
+	["file-x"] = 10723374544,
+	["file-x-2"] = 10723374378,
+	["files"] = 10723374759,
+	["film"] = 10723374981,
+	["filter"] = 10723375128,
+	["fingerprint"] = 10723375250,
+	["flag"] = 10723375890,
+	["flag-off"] = 10723375443,
+	["flag-triangle-left"] = 10723375608,
+	["flag-triangle-right"] = 10723375727,
+	["flashlight"] = 10723376471,
+	["flashlight-off"] = 10723376365,
+	["flask-conical"] = 10734883986,
+	["flask-round"] = 10723376614,
+	["flip-horizontal"] = 10723376884,
+	["flip-horizontal-2"] = 10723376745,
+	["flip-vertical"] = 10723377138,
+	["flip-vertical-2"] = 10723377026,
+	["flower"] = 10747830374,
+	["flower-2"] = 10723377305,
+	["focus"] = 10723377537,
+	["folder"] = 10723387563,
+	["folder-archive"] = 10723384478,
+	["folder-check"] = 10723384605,
+	["folder-clock"] = 10723384731,
+	["folder-closed"] = 10723384893,
+	["folder-cog"] = 10723385213,
+	["folder-cog-2"] = 10723385036,
+	["folder-down"] = 10723385338,
+	["folder-edit"] = 10723385445,
+	["folder-heart"] = 10723385545,
+	["folder-input"] = 10723385721,
+	["folder-key"] = 10723385848,
+	["folder-lock"] = 10723386005,
+	["folder-minus"] = 10723386127,
+	["folder-open"] = 10723386277,
+	["folder-output"] = 10723386386,
+	["folder-plus"] = 10723386531,
+	["folder-search"] = 10723386787,
+	["folder-search-2"] = 10723386674,
+	["folder-symlink"] = 10723386930,
+	["folder-tree"] = 10723387085,
+	["folder-up"] = 10723387265,
+	["folder-x"] = 10723387448,
+	["folders"] = 10723387721,
+	["form-input"] = 10723387841,
+	["forward"] = 10723388016,
+	["frame"] = 10723394389,
+	["framer"] = 10723394565,
+	["frown"] = 10723394681,
+	["fuel"] = 10723394846,
+	["function-square"] = 10723395041,
+	["gamepad-2"] = 10723395215,
+	["gauge"] = 10723395708,
+	["gavel"] = 10723395896,
+	["gem"] = 10723396000,
+	["ghost"] = 10723396107,
+	["gift"] = 10723396402,
+	["gift-card"] = 10723396225,
+	["git-branch"] = 10723396676,
+	["git-branch-plus"] = 10723396542,
+	["git-commit"] = 10723396812,
+	["git-compare"] = 10723396954,
+	["git-fork"] = 10723397049,
+	["git-merge"] = 10723397165,
+	["git-pull-request"] = 10723397431,
+	["git-pull-request-closed"] = 10723397268,
+	["git-pull-request-draft"] = 10734884302,
+	["glass"] = 10723397788,
+	["glass-2"] = 10723397529,
+	["glass-water"] = 10723397678,
+	["glasses"] = 10723397895,
+	["globe-2"] = 10723398002,
+	["grab"] = 10723404472,
+	["graduation-cap"] = 10723404691,
+	["grape"] = 10723404822,
+	["grid"] = 10723404936,
+	["grip-horizontal"] = 10723405089,
+	["grip-vertical"] = 10723405236,
+	["hammer"] = 10723405360,
+	["hand"] = 10723405649,
+	["hand-metal"] = 10723405508,
+	["hard-drive"] = 10723405749,
+	["hard-hat"] = 10723405859,
+	["hash"] = 10723405975,
+	["haze"] = 10723406078,
+	["headphones"] = 10723406165,
+	["heart"] = 10723406885,
+	["heart-crack"] = 10723406299,
+	["heart-handshake"] = 10723406480,
+	["heart-off"] = 10723406662,
+	["heart-pulse"] = 10723406795,
+	["help-circle"] = 10723406988,
+	["hexagon"] = 10723407092,
+	["highlighter"] = 10723407192,
+	["history"] = 10723407335,
+	["hourglass"] = 10723407498,
+	["ice-cream"] = 10723414308,
+	["image"] = 10723415040,
+	["image-minus"] = 10723414487,
+	["image-off"] = 10723414677,
+	["image-plus"] = 10723414827,
+	["import"] = 10723415205,
+	["inbox"] = 10723415335,
+	["indent"] = 10723415494,
+	["indian-rupee"] = 10723415642,
+	["infinity"] = 10723415766,
+	["inspect"] = 10723416057,
+	["italic"] = 10723416195,
+	["japanese-yen"] = 10723416363,
+	["joystick"] = 10723416527,
+	["key"] = 10723416652,
+	["keyboard"] = 10723416765,
+	["lamp"] = 10723417513,
+	["lamp-ceiling"] = 10723416922,
+	["lamp-desk"] = 10723417016,
+	["lamp-floor"] = 10723417131,
+	["lamp-wall-down"] = 10723417240,
+	["lamp-wall-up"] = 10723417356,
+	["landmark"] = 10723417608,
+	["languages"] = 10723417703,
+	["laptop"] = 10723423881,
+	["laptop-2"] = 10723417797,
+	["lasso"] = 10723424235,
+	["lasso-select"] = 10723424058,
+	["laugh"] = 10723424372,
+	["layers"] = 10723424505,
+	["layout"] = 10723425376,
+	["layout-dashboard"] = 10723424646,
+	["layout-grid"] = 10723424838,
+	["layout-list"] = 10723424963,
+	["layout-template"] = 10723425187,
+	["leaf"] = 10723425539,
+	["library"] = 10723425615,
+	["life-buoy"] = 10723425685,
+	["lightbulb"] = 10723425852,
+	["lightbulb-off"] = 10723425762,
+	["line-chart"] = 10723426393,
+	["link-2"] = 10723426595,
+	["link-2-off"] = 10723426513,
+	["list"] = 10723433811,
+	["list-checks"] = 10734884548,
+	["list-end"] = 10723426886,
+	["list-minus"] = 10723426986,
+	["list-music"] = 10723427081,
+	["list-ordered"] = 10723427199,
+	["list-plus"] = 10723427334,
+	["list-start"] = 10723427494,
+	["list-video"] = 10723427619,
+	["list-x"] = 10723433655,
+	["loader"] = 10723434070,
+	["loader-2"] = 10723433935,
+	["locate"] = 10723434557,
+	["locate-fixed"] = 10723434236,
+	["locate-off"] = 10723434379,
+	["lock"] = 10723434711,
+	["log-in"] = 10723434830,
+	["log-out"] = 10723434906,
+	["luggage"] = 10723434993,
+	["magnet"] = 10723435069,
+	["mail"] = 10734885430,
+	["mail-check"] = 10723435182,
+	["mail-minus"] = 10723435261,
+	["mail-open"] = 10723435342,
+	["mail-plus"] = 10723435443,
+	["mail-question"] = 10723435515,
+	["mail-search"] = 10734884739,
+	["mail-warning"] = 10734885015,
+	["mail-x"] = 10734885247,
+	["mails"] = 10734885614,
+	["map"] = 10734886202,
+	["map-pin"] = 10734886004,
+	["map-pin-off"] = 10734885803,
+	["maximize"] = 10734886735,
+	["maximize-2"] = 10734886496,
+	["medal"] = 10734887072,
+	["megaphone"] = 10734887454,
+	["megaphone-off"] = 10734887311,
+	["meh"] = 10734887603,
+	["menu"] = 10734887784,
+	["message-circle"] = 10734888000,
+	["message-square"] = 10734888228,
+	["mic"] = 10734888864,
+	["mic-2"] = 10734888430,
+	["mic-off"] = 10734888646,
+	["microscope"] = 10734889106,
+	["microwave"] = 10734895076,
+	["milestone"] = 10734895310,
+	["minimize"] = 10734895698,
+	["minimize-2"] = 10734895530,
+	["minus"] = 10734896206,
+	["minus-circle"] = 10734895856,
+	["minus-square"] = 10734896029,
+	["monitor"] = 10734896881,
+	["monitor-off"] = 10734896360,
+	["monitor-speaker"] = 10734896512,
+	["more-horizontal"] = 10734897250,
+	["more-vertical"] = 10734897387,
+	["mountain"] = 10734897956,
+	["mountain-snow"] = 10734897665,
+	["mouse"] = 10734898592,
+	["mouse-pointer"] = 10734898476,
+	["mouse-pointer-2"] = 10734898194,
+	["mouse-pointer-click"] = 10734898355,
+	["move"] = 10734900011,
+	["move-3d"] = 10734898756,
+	["move-diagonal"] = 10734899164,
+	["move-diagonal-2"] = 10734898934,
+	["move-horizontal"] = 10734899414,
+	["move-vertical"] = 10734899821,
+	["music"] = 10734905958,
+	["music-2"] = 10734900215,
+	["music-3"] = 10734905665,
+	["music-4"] = 10734905823,
+	["navigation"] = 10734906744,
+	["navigation-2"] = 10734906332,
+	["navigation-2-off"] = 10734906144,
+	["navigation-off"] = 10734906580,
+	["network"] = 10734906975,
+	["newspaper"] = 10734907168,
+	["octagon"] = 10734907361,
+	["option"] = 10734907649,
+	["outdent"] = 10734907933,
+	["package"] = 10734909540,
+	["package-2"] = 10734908151,
+	["package-check"] = 10734908384,
+	["package-minus"] = 10734908626,
+	["package-open"] = 10734908793,
+	["package-plus"] = 10734909016,
+	["package-search"] = 10734909196,
+	["package-x"] = 10734909375,
+	["paint-bucket"] = 10734909847,
+	["paintbrush"] = 10734910187,
+	["paintbrush-2"] = 10734910030,
+	["palmtree"] = 10734910680,
+	["paperclip"] = 10734910927,
+	["party-popper"] = 10734918735,
+	["pause"] = 10734919336,
+	["pause-circle"] = 10735024209,
+	["pause-octagon"] = 10734919143,
+	["pen-tool"] = 10734919503,
+	["pencil"] = 10734919691,
+	["percent"] = 10734919919,
+	["person-standing"] = 10734920149,
+	["phone"] = 10734921524,
+	["phone-call"] = 10734920305,
+	["phone-forwarded"] = 10734920508,
+	["phone-incoming"] = 10734920694,
+	["phone-missed"] = 10734920845,
+	["phone-off"] = 10734921077,
+	["phone-outgoing"] = 10734921288,
+	["pie-chart"] = 10734921727,
+	["piggy-bank"] = 10734921935,
+	["pin"] = 10734922324,
+	["pin-off"] = 10734922180,
+	["pipette"] = 10734922497,
+	["pizza"] = 10734922774,
+	["plane"] = 10734922971,
+	["play-circle"] = 10734923214,
+	["plus"] = 10734924532,
+	["plus-circle"] = 10734923868,
+	["plus-square"] = 10734924219,
+	["podcast"] = 10734929553,
+	["pointer"] = 10734929723,
+	["pound-sterling"] = 10734929981,
+	["power"] = 10734930466,
+	["power-off"] = 10734930257,
+	["printer"] = 10734930632,
+	["puzzle"] = 10734930886,
+	["quote"] = 10734931234,
+	["radio"] = 10734931596,
+	["radio-receiver"] = 10734931402,
+	["rectangle-horizontal"] = 10734931777,
+	["rectangle-vertical"] = 10734932081,
+	["recycle"] = 10734932295,
+	["redo"] = 10734932822,
+	["redo-2"] = 10734932586,
+	["refresh-ccw"] = 10734933056,
+	["refresh-cw"] = 10734933222,
+	["refrigerator"] = 10734933465,
+	["regex"] = 10734933655,
+	["repeat"] = 10734933966,
+	["repeat-1"] = 10734933826,
+	["reply"] = 10734934252,
+	["reply-all"] = 10734934132,
+	["rewind"] = 10734934347,
+	["rocket"] = 10734934585,
+	["rocking-chair"] = 10734939942,
+	["rotate-3d"] = 10734940107,
+	["rotate-ccw"] = 10734940376,
+	["rotate-cw"] = 10734940654,
+	["rss"] = 10734940825,
+	["ruler"] = 10734941018,
+	["russian-ruble"] = 10734941199,
+	["sailboat"] = 10734941354,
+	["save"] = 10734941499,
+	["scale"] = 10734941912,
+	["scale-3d"] = 10734941739,
+	["scaling"] = 10734942072,
+	["scan"] = 10734942565,
+	["scan-face"] = 10734942198,
+	["scan-line"] = 10734942351,
+	["scissors"] = 10734942778,
+	["screen-share"] = 10734943193,
+	["screen-share-off"] = 10734942967,
+	["scroll"] = 10734943448,
+	["send"] = 10734943902,
+	["separator-horizontal"] = 10734944115,
+	["separator-vertical"] = 10734944326,
+	["server"] = 10734949856,
+	["server-cog"] = 10734944444,
+	["server-crash"] = 10734944554,
+	["server-off"] = 10734944668,
+	["settings"] = 10734950309,
+	["settings-2"] = 10734950020,
+	["share"] = 10734950813,
+	["share-2"] = 10734950553,
+	["sheet"] = 10734951038,
+	["shield-alert"] = 10734951173,
+	["shield-check"] = 10734951367,
+	["shield-close"] = 10734951535,
+	["shield-off"] = 10734951684,
+	["shirt"] = 10734952036,
+	["shopping-bag"] = 10734952273,
+	["shopping-cart"] = 10734952479,
+	["shovel"] = 10734952773,
+	["shower-head"] = 10734952942,
+	["shrink"] = 10734953073,
+	["shrub"] = 10734953241,
+	["shuffle"] = 10734953451,
+	["sidebar"] = 10734954301,
+	["sidebar-close"] = 10734953715,
+	["sidebar-open"] = 10734954000,
+	["sigma"] = 10734954538,
+	["signal"] = 10734961133,
+	["signal-high"] = 10734954807,
+	["signal-low"] = 10734955080,
+	["signal-medium"] = 10734955336,
+	["signal-zero"] = 10734960878,
+	["siren"] = 10734961284,
+	["skip-back"] = 10734961526,
+	["skip-forward"] = 10734961809,
+	["skull"] = 10734962068,
+	["slack"] = 10734962339,
+	["slash"] = 10734962600,
+	["slice"] = 10734963024,
+	["sliders-horizontal"] = 10734963191,
+	["smartphone"] = 10734963940,
+	["smartphone-charging"] = 10734963671,
+	["smile"] = 10734964441,
+	["smile-plus"] = 10734964188,
+	["snowflake"] = 10734964600,
+	["sofa"] = 10734964852,
+	["sort-asc"] = 10734965115,
+	["sort-desc"] = 10734965287,
+	["speaker"] = 10734965419,
+	["sprout"] = 10734965572,
+	["square"] = 10734965702,
+	["star-half"] = 10734965897,
+	["star-off"] = 10734966097,
+	["stethoscope"] = 10734966384,
+	["sticker"] = 10734972234,
+	["sticky-note"] = 10734972463,
+	["stop-circle"] = 10734972621,
+	["stretch-horizontal"] = 10734972862,
+	["stretch-vertical"] = 10734973130,
+	["strikethrough"] = 10734973290,
+	["subscript"] = 10734973457,
+	["sun"] = 10734974297,
+	["sun-dim"] = 10734973645,
+	["sun-medium"] = 10734973778,
+	["sun-moon"] = 10734973999,
+	["sun-snow"] = 10734974130,
+	["sunrise"] = 10734974522,
+	["sunset"] = 10734974689,
+	["superscript"] = 10734974850,
+	["swiss-franc"] = 10734975024,
+	["switch-camera"] = 10734975214,
+	["sword"] = 10734975486,
+	["swords"] = 10734975692,
+	["syringe"] = 10734975932,
+	["table"] = 10734976230,
+	["table-2"] = 10734976097,
+	["tablet"] = 10734976394,
+	["tag"] = 10734976528,
+	["tags"] = 10734976739,
+	["target"] = 10734977012,
+	["tent"] = 10734981750,
+	["terminal-square"] = 10734981995,
+	["text-cursor"] = 10734982395,
+	["text-cursor-input"] = 10734982297,
+	["thermometer"] = 10734983134,
+	["thermometer-snowflake"] = 10734982571,
+	["thermometer-sun"] = 10734982771,
+	["thumbs-down"] = 10734983359,
+	["thumbs-up"] = 10734983629,
+	["ticket"] = 10734983868,
+	["timer"] = 10734984606,
+	["timer-off"] = 10734984138,
+	["timer-reset"] = 10734984355,
+	["toggle-left"] = 10734984834,
+	["toggle-right"] = 10734985040,
+	["tornado"] = 10734985247,
+	["toy-brick"] = 10747361919,
+	["train"] = 10747362105,
+	["trash"] = 10747362393,
+	["trash-2"] = 10747362241,
+	["tree-deciduous"] = 10747362534,
+	["tree-pine"] = 10747362748,
+	["trees"] = 10747363016,
+	["trending-down"] = 10747363205,
+	["trending-up"] = 10747363465,
+	["triangle"] = 10747363621,
+	["trophy"] = 10747363809,
+	["truck"] = 10747364031,
+	["tv"] = 10747364593,
+	["tv-2"] = 10747364302,
+	["type"] = 10747364761,
+	["umbrella"] = 10747364971,
+	["underline"] = 10747365191,
+	["undo"] = 10747365484,
+	["undo-2"] = 10747365359,
+	["unlink"] = 10747365771,
+	["unlink-2"] = 10747397871,
+	["unlock"] = 10747366027,
+	["upload"] = 10747366434,
+	["upload-cloud"] = 10747366266,
+	["usb"] = 10747366606,
+	["user-check"] = 10747371901,
+	["user-cog"] = 10747372167,
+	["user-minus"] = 10747372346,
+	["user-plus"] = 10747372702,
+	["user-x"] = 10747372992,
+	["utensils"] = 10747373821,
+	["utensils-crossed"] = 10747373629,
+	["venetian-mask"] = 10747374003,
+	["verified"] = 10747374131,
+	["vibrate"] = 10747374489,
+	["vibrate-off"] = 10747374269,
+	["video"] = 10747374938,
+	["video-off"] = 10747374721,
+	["view"] = 10747375132,
+	["voicemail"] = 10747375281,
+	["volume"] = 10747376008,
+	["volume-1"] = 10747375450,
+	["volume-2"] = 10747375679,
+	["volume-x"] = 10747375880,
+	["wallet"] = 10747376205,
+	["wand"] = 10747376565,
+	["wand-2"] = 10747376349,
+	["watch"] = 10747376722,
+	["waves"] = 10747376931,
+	["webcam"] = 10747381992,
+	["wifi-off"] = 10747382268,
+	["wind"] = 10747382750,
+	["wrap-text"] = 10747383065,
+	["wrench"] = 10747383470,
+	["x-circle"] = 10747383819,
+	["x-octagon"] = 10747384037,
+	["x-square"] = 10747384217,
+	["zoom-in"] = 10747384552,
+	["zoom-out"] = 10747384679,
+	home = 10723407389, code = 10709810463, sliders = 10734963400, terminal = 10734982144, search = 10734943674,
+	x = 10747384394, bell = 10709775704, check = 10709790644, info = 10723415903, palette = 10734910430,
+	user = 10747373176, users = 10747373426, wifi = 10747382504, clock = 10709805144, activity = 10709752035,
+	globe = 10723404337, link = 10723426722, star = 10734966248, gamepad = 10723395215, flame = 10723376114,
+	down = 10709790948, play = 10734923549, gear = 10734950309, brush = 10734910430, copy = 10709812159, moon = 10734897102, box = 10709782497, shield = 10734951847,
+}
+
+local settings = { Theme = CONFIG.Theme, ThreeD = true, Particles = true, Motion = true, Size = 100, Saved = {} }
+
+------------------------------------------------------------------ SMALL HELPERS
+
+local connections, theme, painted, themed = {}, nil, {}, {}
+local alive = true
+
+local function on(signal, run)
+	local connection = signal:Connect(run)
+	table.insert(connections, connection)
+	return connection
+end
+
+local function make(class, properties, children)
+	local thing = Instance.new(class)
+	for name, value in properties do
+		if name ~= "Parent" then
+			thing[name] = value
+		end
+	end
+	for _, child in children or {} do
+		child.Parent = thing
+	end
+	if properties.Parent then
+		thing.Parent = properties.Parent
+	end
+	return thing
+end
+
+local function move(thing, seconds, goal, style, direction)
+	if not settings.Motion then
+		seconds = 0
+	end
+	local info = TweenInfo.new(seconds, style or Enum.EasingStyle.Quint, direction or Enum.EasingDirection.Out)
+	local tween = TweenService:Create(thing, info, goal)
+	tween:Play()
+	return tween
+end
+
+-- The color follows the theme: paint(frame, "BackgroundColor3", "Accent")
+local function paint(thing, property, key)
+	table.insert(painted, { thing, property, key })
+	thing[property] = theme[key]
+	return thing
+end
+
+-- For everything that is not one plain color. Runs now and at every new theme
+local function onTheme(run)
+	table.insert(themed, run)
+	run(theme)
+end
+
+local function box(properties, children)
+	properties.BorderSizePixel = 0
+	return make("Frame", properties, children)
+end
+
+local function clear(properties, children)
+	properties.BackgroundTransparency = 1
+	return box(properties, children)
+end
+
+local function label(properties, children)
+	properties.BackgroundTransparency = 1
+	properties.FontFace = properties.FontFace or REGULAR
+	properties.TextColor3 = properties.TextColor3 or TEXT
+	properties.TextXAlignment = properties.TextXAlignment or Enum.TextXAlignment.Left
+	properties.TextTruncate = properties.TextTruncate or Enum.TextTruncate.AtEnd
+	properties.TextSize = math.round(properties.TextSize * WORDS)
+	return make("TextLabel", properties, children)
+end
+
+local function icon(name, size, properties)
+	properties = properties or {}
+	properties.BackgroundTransparency = 1
+	properties.Image = (type(name) == "string" and name:find("^rbxasset") and name) or "rbxassetid://" .. (ICONS[name] or tonumber(name) or ICONS.star)
+	properties.Size = UDim2.fromOffset(size, size)
+	return make("ImageLabel", properties)
+end
+
+-- An invisible button on top of something
+local function press(parent, run)
+	local button = make("TextButton", {
+		BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Text = "", AutoButtonColor = false, ZIndex = 20, Parent = parent,
+	})
+	if run then
+		on(button.Activated, run)
+	end
+	return button
+end
+
+local function round(size)
+	return make("UICorner", { CornerRadius = size == true and UDim.new(1, 0) or UDim.new(0, size) })
+end
+
+local function pad(left, top, right, bottom)
+	return make("UIPadding", {
+		PaddingLeft = UDim.new(0, left), PaddingTop = UDim.new(0, top),
+		PaddingRight = UDim.new(0, right or left), PaddingBottom = UDim.new(0, bottom or top),
+	})
+end
+
+local function list(gap, sideways)
+	return make("UIListLayout", {
+		Padding = UDim.new(0, gap), SortOrder = Enum.SortOrder.LayoutOrder,
+		FillDirection = sideways and Enum.FillDirection.Horizontal or Enum.FillDirection.Vertical,
+	})
+end
+
+local function edge(thickness, transparency)
+	return make("UIStroke", {
+		Color = WHITE, Thickness = thickness or 1, Transparency = transparency or 0.9, ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+	})
+end
+
+-- "RightShift" reads better as "Right Shift"
+local function keyName(key)
+	return ((key or CONFIG.OpenKey).Name:gsub("(%l)(%u)", "%1 %2"))
+end
+
+local function safely(run, ...)
+	local worked, result = pcall(run, ...)
+	return worked and result or nil
+end
+
+local canKeep = writefile ~= nil and readfile ~= nil and isfile ~= nil
+
+-- The pictures. They come from our website once, then they stay on your phone or computer
+local FIRST = { "gate", "knight", "ui", "gatelight", "fog", "rays" } -- the start needs these right away
+local FILES = { "knightlight", "logo", "logoglow", "kanji", "sigilout", "sigilin", "smoke", "shape", "frameleft", "frameright" }
+local LINK, EDITION = "https://shadowscripts-menu.pages.dev/", "v2"
+local SHEET = { -- where every small shape is on the "ui" picture
+	tab = { 0, 0, 316, 80 },
+	tabline = { 316, 0, 316, 80 },
+	tabglow = { 632, 0, 372, 136 },
+	stat = { 0, 136, 292, 112 },
+	statline = { 292, 136, 292, 112 },
+	statglow = { 584, 136, 348, 168 },
+	mini = { 0, 304, 100, 48 },
+	miniline = { 100, 304, 100, 48 },
+	miniglow = { 200, 304, 140, 88 },
+	cornertl = { 340, 304, 60, 60 },
+	cornerbr = { 400, 304, 60, 60 },
+	hex = { 460, 304, 160, 160 },
+	hexline = { 620, 304, 160, 160 },
+	hexglow = { 780, 304, 240, 240 },
+	orb = { 0, 544, 256, 256 },
+	beam = { 256, 544, 280, 256 },
+	pad = { 536, 544, 480, 170 },
+	flare = { 0, 800, 500, 40 },
+	ash = { 500, 800, 48, 48 },
+	gem = { 548, 800, 48, 48 },
+	slash = { 596, 800, 64, 40 },
+}
+local files, waiting, noPictures, loaded = {}, {}, false, 0
+
+-- Without pictures (not every app can load them) simple shapes take over
+local ROUND = { hex = true, hexline = true }
+local EMPTY = { orb = true, flare = true, beam = true, pad = true, knight = true, knightlight = true, smoke = true, gate = true, gatelight = true, fog = true, rays = true, kanji = true, logoglow = true, frameright = true, logo = true, sigilout = true, sigilin = true, slash = true, cornertl = true, cornerbr = true }
+local function goPlain(image, name)
+	if EMPTY[name] or name:find("glow") then
+		return
+	end
+	make("UICorner", { CornerRadius = ROUND[name] and UDim.new(1, 0) or UDim.new(0, name == "shape" and 18 or 6), Parent = image })
+	local line = name:find("line") or name == "frameleft"
+	if name == "frameleft" then
+		image.Position, image.Size = UDim2.fromOffset(0, 0), UDim2.fromScale(1, 1)
+	end
+	local shape = line and make("UIStroke", { Thickness = 2, Parent = image }) or image
+	local function follow()
+		shape[line and "Color" or "BackgroundColor3"] = image.ImageColor3
+		shape[line and "Transparency" or "BackgroundTransparency"] = image.ImageTransparency
+	end
+	follow()
+	image:GetPropertyChangedSignal("ImageColor3"):Connect(follow)
+	image:GetPropertyChangedSignal("ImageTransparency"):Connect(follow)
+end
+
+-- sprite("tab", { Size = ... }): a shape from the sheet, or a whole picture. Color = a word from the theme
+local function sprite(name, properties)
+	local file, spot, color = SHEET[name] and "ui" or name, SHEET[name], properties.Color
+	properties.Color = nil
+	properties.BackgroundTransparency = 1
+	properties.BorderSizePixel = 0
+	properties.Image = files[file] or ""
+	if spot then
+		properties.ImageRectOffset = Vector2.new(spot[1], spot[2])
+		properties.ImageRectSize = Vector2.new(spot[3], spot[4])
+	end
+	local image = make("ImageLabel", properties)
+	if color then
+		paint(image, "ImageColor3", color)
+	end
+	if noPictures then
+		goPlain(image, name)
+	elseif not files[file] then
+		table.insert(waiting, { image, file, name })
+	end
+	return image
+end
+
+local function fetch(name)
+	if CONFIG.Pictures[name] then
+		return CONFIG.Pictures[name]
+	end
+	if not (canKeep and getcustomasset) then
+		return nil
+	end
+	return safely(function()
+		local place = "ShadowUI_" .. EDITION .. "_" .. name .. ".png"
+		if not isfile(place) then
+			local data = game:HttpGet(LINK .. name .. "-" .. EDITION .. ".png")
+			if data:sub(2, 4) ~= "PNG" then
+				return nil
+			end
+			writefile(place, data)
+		end
+		return getcustomasset(place)
+	end)
+end
+
+-- Gives every waiting shape its picture. At the end, shapes without one get the simple look
+local function handOut(last)
+	noPictures = last and not files.ui
+	for i = #waiting, 1, -1 do
+		local one = waiting[i]
+		if files[one[2]] then
+			one[1].Image = files[one[2]]
+			table.remove(waiting, i)
+		elseif noPictures then
+			goPlain(one[1], one[3])
+		end
+	end
+	if last then
+		table.clear(waiting)
+	end
+end
+
+local function loadPictures(names)
+	local done, total, stop = 0, #FIRST + #FILES, os.clock() + 20
+	for _, name in names do
+		task.spawn(function()
+			files[name] = fetch(name)
+			done += 1
+			loaded += 1 / total
+		end)
+	end
+	while done < #names and os.clock() < stop do
+		task.wait()
+	end
+end
+
+local SAVE_FILE = "KyielUI.json"
+if canKeep and safely(isfile, SAVE_FILE) then
+	local saved = safely(function()
+		return HttpService:JSONDecode(readfile(SAVE_FILE))
+	end)
+	for key, value in type(saved) == "table" and saved or {} do
+		if type(value) == type(settings[key]) then
+			settings[key] = value
+		end
+	end
+end
+local saveSoon = false
+local function save()
+	if saveSoon or not canKeep then
+		return
+	end
+	saveSoon = true
+	task.delay(1, function()
+		saveSoon = false
+		safely(function()
+			writefile(SAVE_FILE, HttpService:JSONEncode(settings))
+		end)
+	end)
+end
+
+local function findTheme(name)
+	for _, one in THEMES do
+		if one[1] == name then
+			return one
+		end
+	end
+	return THEMES[1]
+end
+theme = findTheme(settings.Theme)
+
+------------------------------------------------------------------ THE WINDOW
+
+local WIDE, HIGH = 880, 500 -- everything is measured in these, then made to fit your screen
+local SIDE, ROOF = 70, 120 -- room around the window for the glow and his head
+local SHARP = 1.8 -- the 3D window is drawn bigger, so text stays sharp
+
+local screen = make("ScreenGui", {
+	Name = "KyielUI", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 50,
+	ZIndexBehavior = Enum.ZIndexBehavior.Sibling, Parent = playerGui,
+})
+
+local world = make("Folder", { Name = "KyielUI", Parent = workspace.CurrentCamera })
+local function newPlate(name, gui, canvas, order)
+	local part = make("Part", {
+		Name = name, Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false,
+		Transparency = 1, Size = Vector3.new(8, 5, 0.05), Parent = world,
+	})
+	return part, make("SurfaceGui", {
+		Name = gui, ResetOnSpawn = false, Adornee = part, Face = Enum.NormalId.Front, Active = true, AlwaysOnTop = true, ZOffset = order,
+		LightInfluence = 0, SizingMode = Enum.SurfaceGuiSizingMode.FixedSize, Enabled = false, CanvasSize = canvas,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling, Parent = playerGui,
+	})
+end
+local backPlate, backSurface = newPlate("Back", "KyielUIBack", Vector2.new(1024, 1024), 0)
+local plate, surface = newPlate("Plate", "KyielUI3D", Vector2.new((WIDE + SIDE * 2) * SHARP, (HIGH + ROOF * 2) * SHARP), 1)
+
+-- The magic circle behind the window
+local CIRCLE = 760
+local circle = clear({ AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(CIRCLE, CIRCLE), Visible = false, Parent = screen })
+local circleScale = make("UIScale", { Parent = circle })
+local circleOut = sprite("sigilout", { Size = UDim2.fromScale(1, 1), Color = "Accent", Parent = circle })
+local circleIn = sprite("sigilin", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.76, 0.76), Color = "Soft", ImageTransparency = 0.25, Parent = circle })
+
+local root = clear({
+	Name = "Window", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(WIDE, HIGH),
+	Active = true, Visible = false, Parent = screen,
+})
+local rootScale = make("UIScale", { Parent = root })
+
+sprite("shape", { Size = UDim2.fromScale(1, 1), Color = "Base", ImageTransparency = 0.03, Parent = root })
+local smoke = sprite("smoke", { Size = UDim2.fromScale(1, 1), Color = "Art", Parent = root })
+local halo = sprite("orb", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(540, 60), Size = UDim2.fromOffset(620, 520), Color = "Accent", ImageTransparency = 0.45, Parent = root })
+local rims = {}
+for i, side in { "frameleft", "frameright" } do
+	rims[i] = sprite(side, { Position = UDim2.fromOffset(i == 1 and -40 or 440, -40), Size = UDim2.fromOffset(480, 580), Color = "Accent", Parent = root })
+end
+
+-- The knight stands in the window and his head comes out of it
+local KNIGHT = UDim2.fromOffset(300, -106)
+local knight = clear({ Position = KNIGHT, Size = UDim2.fromOffset(486, 610), Parent = root })
+local knightBody = sprite("knight", { Size = UDim2.fromScale(1, 1), Color = "Art", Parent = knight })
+make("UIGradient", { Rotation = 90, Color = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, WHITE), ColorSequenceKeypoint.new(0.45, rgb(0xE6E6E6)), ColorSequenceKeypoint.new(0.85, rgb(0x5A5A5A)), ColorSequenceKeypoint.new(1, rgb(0x303030)),
+}), Parent = knightBody })
+local knightLight = sprite("knightlight", { Size = UDim2.fromScale(1, 1), Color = "Soft", Parent = knight })
+local stare = {}
+for i, x in { 0.424, 0.471 } do
+	stare[i] = sprite("orb", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(x, i == 1 and 0.1155 or 0.1105), Size = UDim2.fromOffset(46, 30), Color = "Soft", Parent = knight })
+end
+
+local ashes = {}
+local dice = Random.new(7)
+for i = 1, 18 do
+	local size = dice:NextInteger(4, i % 6 == 0 and 15 or 9)
+	ashes[i] = {
+		thing = sprite("ash", { Size = UDim2.fromOffset(size, size), Color = i % 3 == 0 and "Soft" or "Accent", Parent = root }), x = dice:NextNumber(0.2, 1),
+		at = dice:NextNumber(), speed = dice:NextNumber(0.03, 0.09), sway = dice:NextNumber(0.01, 0.03), turn = dice:NextNumber(0, 6),
+	}
+end
+
+-- A dark box with light corners
+local function panel(properties, see)
+	local card = clear(properties)
+	local back = box({ Size = UDim2.fromScale(1, 1), BackgroundTransparency = see or 0.14, Parent = card }, { round(3) })
+	paint(back, "BackgroundColor3", "Base")
+	local line = make("UIStroke", { Thickness = 1, Transparency = 0.6, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = back })
+	paint(line, "Color", "Accent")
+	sprite("cornertl", { Position = UDim2.fromOffset(-2, -2), Size = UDim2.fromOffset(24, 24), Color = "Soft", ZIndex = 3, Parent = card })
+	sprite("cornerbr", { AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, 2, 1, 2), Size = UDim2.fromOffset(24, 24), Color = "Soft", ZIndex = 3, Parent = card })
+	return card, back
+end
+
+-- A slanted shape: glow behind, dark or bright inside, light line on top
+local function slant(kind, properties, strong)
+	local holder = clear(properties)
+	local spot, glowing = SHEET[kind], SHEET[kind .. "glow"]
+	local glow = sprite(kind .. "glow", {
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(glowing[3] / spot[3], glowing[4] / spot[4]),
+		Color = "Accent", ImageTransparency = strong and 0.35 or 1, Parent = holder,
+	})
+	local inside = sprite(kind, { Size = UDim2.fromScale(1, 1), Color = strong and "Accent" or "Base", ImageTransparency = strong and 0 or 0.16, Parent = holder })
+	make("UIGradient", { Rotation = 90, Color = ColorSequence.new(WHITE, rgb(strong and 0x8A8A94 or 0xFFFFFF)), Parent = inside })
+	local line = sprite(kind .. "line", { Size = UDim2.fromScale(1, 1), Color = strong and "Soft" or "Accent", Parent = holder })
+	return { holder = holder, glow = glow, inside = inside, line = line }
+end
+------------------------------------------------------------------ WHERE YOUR FINGER IS
+
+local offset, tilt = Vector2.zero, Vector2.zero -- where you dragged the window to, and how it leans
+
+-- Gives the spot on the window from 0 to 1, also when the window stands in the 3D world
+local function spotOn(position)
+	if settings.ThreeD then
+		local ray = workspace.CurrentCamera:ScreenPointToRay(position.X, position.Y)
+		local from = plate.CFrame:PointToObjectSpace(ray.Origin)
+		local way = plate.CFrame:VectorToObjectSpace(ray.Direction)
+		if math.abs(way.Z) < 0.0001 then
+			return Vector2.new(0.5, 0.5)
+		end
+		local hit = from + way * (-from.Z / way.Z)
+		local canvas = Vector2.new(0.5 - hit.X / plate.Size.X, 0.5 - hit.Y / plate.Size.Y)
+		return Vector2.new((canvas.X * (WIDE + SIDE * 2) - SIDE) / WIDE, (canvas.Y * (HIGH + ROOF * 2) - ROOF) / HIGH)
+	end
+	return (Vector2.new(position.X, position.Y) - root.AbsolutePosition) / root.AbsoluteSize
+end
+
+local dragging
+local function isPress(input)
+	return input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch
+end
+-- Buttons in the 3D world can give other positions than the screen, so the finger is always read from the screen
+local lastPress, wanted
+local function beginDrag()
+	if wanted and lastPress and not dragging then
+		local one = wanted
+		wanted = nil
+		dragging = { touch = lastPress.UserInputType == Enum.UserInputType.Touch and lastPress, start = lastPress.Position, run = one.run, done = one.done }
+		dragging.run(dragging.start, dragging.start, true)
+	end
+end
+on(UserInput.InputBegan, function(input)
+	if isPress(input) then
+		lastPress = input
+		beginDrag()
+	end
+end)
+-- onDrag(button, function(position, start, isFirst) ... end, function() end)
+local function onDrag(button, run, done)
+	on(button.InputBegan, function(input)
+		if isPress(input) and not dragging then
+			wanted = { run = run, done = done }
+			beginDrag()
+		end
+	end)
+end
+on(UserInput.InputChanged, function(input)
+	if not dragging then
+		return
+	end
+	local right = dragging.touch and input == dragging.touch or not dragging.touch and input.UserInputType == Enum.UserInputType.MouseMovement
+	if right then
+		dragging.run(input.Position, dragging.start, false)
+	end
+end)
+on(UserInput.InputEnded, function(input)
+	if isPress(input) then
+		lastPress, wanted = nil, nil
+	end
+end)
+on(UserInput.InputEnded, function(input)
+	if dragging and (dragging.touch and input == dragging.touch or not dragging.touch and input.UserInputType == Enum.UserInputType.MouseButton1) then
+		local done = dragging.done
+		dragging = nil
+		if done then
+			done()
+		end
+	end
+end)
+
+------------------------------------------------------------------ MESSAGES
+
+local UI = {}
+local logLines = {}
+local addLine -- the console fills this in
+
+function UI:Log(text, kind)
+	table.insert(logLines, { os.date("%H:%M:%S"), tostring(text), kind })
+	if #logLines > 80 then
+		table.remove(logLines, 1)
+	end
+	if addLine then
+		addLine(logLines[#logLines])
+	end
+end
+
+local noteScale = make("UIScale", {})
+local notes = clear({
+	AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -14, 0, 14), Size = UDim2.fromOffset(300, 600), Parent = screen, ZIndex = 5,
+}, { list(8), noteScale })
+
+-- UI:Notify({ Title = "Done", Text = "It worked", Kind = "Good" })   Kind: Info, Good, Warn, Bad
+function UI:Notify(options)
+	local seconds = options.Time or 4
+	local color = KINDS[options.Kind] or theme.Accent
+	local holder = clear({ Size = UDim2.fromOffset(300, 0), Parent = notes })
+	local card = clear({ Position = UDim2.fromOffset(340, 0), Size = UDim2.fromOffset(300, 64), Parent = holder })
+	sprite("tabglow", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(372 / 316, 136 / 80), ImageColor3 = color, ImageTransparency = 0.72, Parent = card })
+	sprite("tab", { Size = UDim2.fromScale(1, 1), ImageColor3 = theme.Base, ImageTransparency = 0.04, Parent = card })
+	sprite("tabline", { Size = UDim2.fromScale(1, 1), ImageColor3 = color, Parent = card })
+	sprite("hex", { Size = UDim2.fromOffset(40, 40), Position = UDim2.fromOffset(24, 12), ImageColor3 = color, ImageTransparency = 0.8, Parent = card })
+	sprite("hexline", { Size = UDim2.fromOffset(40, 40), Position = UDim2.fromOffset(24, 12), ImageColor3 = color, Parent = card })
+	icon(options.Icon or (options.Kind == "Good" and "check" or options.Kind and options.Kind ~= "Info" and "bell" or "info"), 18, { Position = UDim2.fromOffset(35, 23), ImageColor3 = WHITE, Parent = card })
+	label({ Position = UDim2.fromOffset(76, 11), Size = UDim2.new(1, -100, 0, 22), Text = (options.Title or "Kyiel"):upper(), FontFace = TITLE, TextSize = 16, Parent = card })
+	label({ Position = UDim2.fromOffset(76, 33), Size = UDim2.new(1, -96, 0, 17), Text = options.Text or "", TextColor3 = MUTED, TextSize = 11, Parent = card })
+	local time = box({ AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 18, 1, -4), Size = UDim2.new(1, -52, 0, 2), BackgroundColor3 = color, Parent = card })
+	self:Log((options.Title or "Kyiel") .. (options.Text and ": " .. options.Text or ""), options.Kind)
+
+	move(holder, 0.35, { Size = UDim2.fromOffset(300, 64) })
+	move(card, 0.55, { Position = UDim2.fromOffset(0, 0) }, Enum.EasingStyle.Back)
+	TweenService:Create(time, TweenInfo.new(seconds, Enum.EasingStyle.Linear), { Size = UDim2.fromOffset(0, 2) }):Play()
+	local gone = false
+	local function leave()
+		if gone then
+			return
+		end
+		gone = true
+		move(card, 0.35, { Position = UDim2.fromOffset(340, 0) }, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+		task.delay(0.3, function()
+			move(holder, 0.25, { Size = UDim2.fromOffset(300, 0) })
+			task.wait(0.26)
+			holder:Destroy()
+		end)
+	end
+	-- not kept in the big list, so nothing piles up
+	make("TextButton", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Text = "", AutoButtonColor = false, ZIndex = 20, Parent = card }).Activated:Connect(leave)
+	task.delay(seconds, leave)
+end
+
+-- Puts a link on the clipboard. Where that isn't possible, the link shows so you can type it
+local function copy(what, link)
+	local put = setclipboard or toclipboard
+	if put and pcall(put, link) then
+		UI:Notify({ Title = what .. " Copied", Text = "Paste it in your browser", Kind = "Good", Icon = "copy" })
+	else
+		UI:Notify({ Title = what, Text = (link:gsub("https://", "")), Icon = "link", Time = 8 })
+	end
+end
+
+------------------------------------------------------------------ TOP BAR
+
+local top = clear({ Position = UDim2.fromOffset(0, -10), Size = UDim2.new(1, 0, 0, 80), ZIndex = 4, Parent = root })
+local dragStart
+onDrag(press(top), function(position, start, first)
+	if first then
+		dragStart = offset
+	end
+	local size = workspace.CurrentCamera.ViewportSize
+	local moved = Vector2.new((position.X - start.X) / size.X, (position.Y - start.Y) / size.Y)
+	offset = Vector2.new(math.clamp(dragStart.X + moved.X, -0.4, 0.4), math.clamp(dragStart.Y + moved.Y, -0.4, 0.4))
+end)
+
+-- Your face, on the corner of the window
+local faceImage
+do
+	local face = clear({ Position = UDim2.fromOffset(-26, -22), Size = UDim2.fromOffset(96, 96), ZIndex = 5, Parent = root })
+	sprite("hexglow", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(144, 144), Color = "Accent", ImageTransparency = 0.1, Parent = face })
+	sprite("hex", { Size = UDim2.fromScale(1, 1), Color = "Panel", Parent = face })
+	faceImage = make("ImageLabel", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(76, 76), BackgroundTransparency = 1, Image = "", Parent = face }, { round(true) })
+	sprite("hexline", { Size = UDim2.fromScale(1, 1), Color = "Soft", Parent = face })
+	task.spawn(function()
+		local worked, image = pcall(Players.GetUserThumbnailAsync, Players, player.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size150x150)
+		if worked and alive then
+			faceImage.Image = image
+		end
+	end)
+end
+if CONFIG.Name == "SHADOW SCRIPTS" then
+	sprite("logo", { Position = UDim2.fromOffset(78, 10), Size = UDim2.fromOffset(192, 62), ImageColor3 = WHITE, ZIndex = 5, Parent = root })
+end
+local plainName = label({ Position = UDim2.fromOffset(84, 14), Size = UDim2.fromOffset(200, 40), Text = CONFIG.Name, FontFace = TITLE, TextSize = 24, ZIndex = 5, Visible = CONFIG.Name ~= "SHADOW SCRIPTS", Parent = root })
+
+local function topButton(name, x, run)
+	local button = clear({ Position = UDim2.fromOffset(x, 14), Size = UDim2.fromOffset(40, 40), ZIndex = 25, Parent = root })
+	local glow = sprite("hexglow", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(60, 60), Color = "Accent", ImageTransparency = 1, Parent = button })
+	sprite("hex", { Size = UDim2.fromScale(1, 1), Color = "Base", ImageTransparency = 0.12, Parent = button })
+	sprite("hexline", { Size = UDim2.fromScale(1, 1), Color = "Accent", Parent = button })
+	icon(name, 16, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), ImageColor3 = WHITE, Parent = button })
+	local click = press(button, run)
+	on(click.MouseEnter, function()
+		move(glow, 0.2, { ImageTransparency = 0 })
+	end)
+	on(click.MouseLeave, function()
+		move(glow, 0.3, { ImageTransparency = 1 })
+	end)
+end
+
+-- Search finds every button in the whole menu
+local finder = clear({ Position = UDim2.fromOffset(596, 62), Size = UDim2.fromOffset(246, 40), Visible = false, ZIndex = 60, Parent = root })
+panel({ Size = UDim2.fromScale(1, 1), Parent = finder }, 0)
+icon("search", 15, { Position = UDim2.fromOffset(14, 12), ImageColor3 = MUTED, ZIndex = 4, Parent = finder })
+local query = make("TextBox", {
+	BackgroundTransparency = 1, Position = UDim2.fromOffset(38, 0), Size = UDim2.new(1, -46, 1, 0), Text = "", PlaceholderText = "Search The Menu", PlaceholderColor3 = MUTED,
+	TextColor3 = TEXT, FontFace = REGULAR, TextSize = math.round(14 * WORDS), TextXAlignment = Enum.TextXAlignment.Left, ClearTextOnFocus = false, ZIndex = 5, Parent = finder,
+})
+local results = box({ Position = UDim2.fromOffset(596, 106), Size = UDim2.fromOffset(246, 0), ClipsDescendants = true, Visible = false, ZIndex = 60, Parent = root }, { round(3), pad(5, 5), list(2) })
+paint(results, "BackgroundColor3", "Base")
+topButton("search", 708, function()
+	finder.Visible = not finder.Visible
+	query.Text = ""
+	if finder.Visible then
+		query:CaptureFocus()
+	end
+end)
+
+------------------------------------------------------------------ TABS
+
+local pages = clear({ Position = UDim2.fromOffset(196, 84), Size = UDim2.fromOffset(666, 392), ZIndex = 3, Parent = root })
+local tabs, current, controls = {}, nil, {}
+
+local function light(tab, isOn)
+	move(tab.shape.glow, 0.3, { ImageTransparency = isOn and 0.25 or 1 })
+	move(tab.bright, 0.3, { ImageTransparency = isOn and 0 or 1 })
+	move(tab.name, 0.25, { TextColor3 = isOn and WHITE or MUTED })
+	move(tab.sign, 0.25, { ImageColor3 = isOn and WHITE or MUTED })
+	move(tab.holder, 0.45, { Position = UDim2.fromOffset(isOn and 26 or 12, tab.y) }, Enum.EasingStyle.Back)
+end
+
+local function openTab(tab)
+	if current == tab then
+		return
+	end
+	if current then
+		current.page.Visible = false
+		light(current, false)
+	end
+	current = tab
+	finder.Visible, results.Visible = false, false
+	light(tab, true)
+	tab.page.Visible = true
+	tab.page.Position = UDim2.fromOffset(40, 0)
+	move(tab.page, 0.45, { Position = UDim2.fromOffset(0, 0) })
+	-- at home he stands in the middle, on other pages he steps back
+	local home = tab.isHome
+	move(knight, 0.7, { Position = home and KNIGHT or KNIGHT + UDim2.fromOffset(170, 0) })
+	move(knightBody, 0.5, { ImageTransparency = home and 0 or 0.25 })
+	move(knightLight, 0.5, { ImageTransparency = home and 0 or 0.35 })
+	move(smoke, 0.5, { ImageTransparency = home and 0 or 0.55 })
+	move(halo, 0.7, { ImageTransparency = home and 0.45 or 0.62, Position = UDim2.fromOffset(home and 540 or 700, 60) })
+end
+
+local Tab, Section = {}, {}
+Tab.__index, Section.__index = Tab, Section
+
+local sideList = make("ScrollingFrame", {
+	BackgroundTransparency = 1, BorderSizePixel = 0, Position = UDim2.fromOffset(0, 84), Size = UDim2.fromOffset(200, 338),
+	CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollingDirection = Enum.ScrollingDirection.Y,
+	ScrollBarThickness = 2, ZIndex = 4, Parent = root,
+}, { pad(0, 0, 0, 10) })
+
+local function newTab(name, sign, plain, y)
+	local fixed = y ~= nil
+	y = y or 8 + #tabs * 50
+	local tab = setmetatable({ y = y, title = name, order = 0 }, Tab)
+	tab.shape = slant("tab", { Position = UDim2.fromOffset(12, y), Size = UDim2.fromOffset(162, 41), ZIndex = 4, Parent = fixed and root or sideList })
+	tab.holder = tab.shape.holder
+	tab.bright = sprite("tab", { Size = UDim2.fromScale(1, 1), Color = "Accent", ImageTransparency = 1, Parent = tab.holder })
+	make("UIGradient", { Color = ColorSequence.new(WHITE, rgb(0x77777F)), Parent = tab.bright })
+	sprite("tabline", { Size = UDim2.fromScale(1, 1), Color = "Soft", ImageTransparency = 0.35, Parent = tab.holder })
+	tab.sign = icon(sign, 17, { Position = UDim2.fromOffset(26, 12), ImageColor3 = MUTED, Parent = tab.holder })
+	tab.name = label({ Position = UDim2.fromOffset(54, 0), Size = UDim2.new(1, -70, 1, 0), Text = name:upper(), FontFace = TITLE, TextSize = 15, TextColor3 = MUTED, Parent = tab.holder })
+	if plain then
+		tab.page = clear({ Size = UDim2.fromScale(1, 1), Visible = false, Parent = pages })
+	else
+		tab.page = make("ScrollingFrame", {
+			BackgroundTransparency = 1, BorderSizePixel = 0, Size = UDim2.fromScale(1, 1), CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y,
+			ScrollBarThickness = 3, ScrollBarImageTransparency = 0.2, ScrollingDirection = Enum.ScrollingDirection.Y, Visible = false, Parent = pages,
+		})
+		paint(tab.page, "ScrollBarImageColor3", "Accent")
+		tab.sides = {}
+		for i = 1, 2 do
+			tab.sides[i] = clear({ Position = UDim2.fromOffset(i == 1 and 4 or 332, 4), Size = UDim2.fromOffset(316, 0), AutomaticSize = Enum.AutomaticSize.Y, Parent = tab.page }, { list(14), pad(0, 0, 0, 8) })
+		end
+	end
+	table.insert(tabs, tab)
+	press(tab.holder, function()
+		openTab(tab)
+	end)
+	return tab
+end
+
+-- UI:Tab("Main", "gamepad")
+function UI:Tab(name, sign)
+	return newTab(name, sign or "star")
+end
+
+local function heading(text, parent)
+	sprite("slash", { Position = UDim2.fromOffset(12, 13), Size = UDim2.fromOffset(22, 14), Color = "Accent", ZIndex = 2, Parent = parent })
+	label({ Position = UDim2.fromOffset(40, 8), Size = UDim2.new(1, -60, 0, 24), Text = text:upper(), FontFace = TITLE, TextSize = 16, ZIndex = 2, Parent = parent })
+end
+
+-- tab:Section("Title")   the first goes left, the next right, and so on
+function Tab:Section(title, side)
+	self.order += 1
+	local where = self.sides[side or (self.order % 2 == 1 and 1 or 2)]
+	local card = panel({ Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = self.order, Parent = where })
+	heading(title, card)
+	local inside = clear({ Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, ZIndex = 2, Parent = card }, { list(5), pad(10, 38, 10, 10) })
+	return setmetatable({ card = inside, tab = self, count = 0 }, Section)
+end
+
+------------------------------------------------------------------ BUTTONS, SWITCHES AND SO ON
+
+local function row(section, options, height)
+	section.count += 1
+	local line = box({ Size = UDim2.new(1, 0, 0, height or 44), BackgroundTransparency = 0.35, LayoutOrder = section.count, Parent = section.card }, { round(2) })
+	paint(line, "BackgroundColor3", "Panel")
+	paint(box({ Size = UDim2.new(0, 2, 1, 0), Parent = line }), "BackgroundColor3", "Accent")
+	local info = options.Info
+	label({ Position = UDim2.fromOffset(12, info and 6 or 0), Size = UDim2.new(1, -90, 0, info and 18 or 44), Text = options.Name or "Name", FontFace = STRONG, TextSize = 14, Parent = line })
+	if info then
+		label({ Position = UDim2.fromOffset(12, 23), Size = UDim2.new(1, -72, 0, 15), Text = info, TextColor3 = MUTED, TextSize = 12, Parent = line })
+	end
+	table.insert(controls, { name = options.Name or "Name", tab = section.tab, line = line })
+	return line
+end
+
+local function hover(button, line)
+	on(button.MouseEnter, function()
+		move(line, 0.15, { BackgroundTransparency = 0 })
+	end)
+	on(button.MouseLeave, function()
+		move(line, 0.3, { BackgroundTransparency = 0.35 })
+	end)
+end
+
+local function tell(options, ...)
+	if options.Callback then
+		local worked, problem = pcall(options.Callback, ...)
+		if not worked then
+			UI:Log((options.Name or "?") .. " has an error: " .. tostring(problem), "Bad")
+			UI:Notify({ Title = "Error In " .. (options.Name or "?"), Text = "Look in the Console tab", Kind = "Bad" })
+		end
+	end
+end
+
+-- With Save = "a name" the choice is still there next time
+local function first(options, fallback)
+	local saved = options.Save and settings.Saved[options.Save]
+	if saved ~= nil then
+		return saved
+	end
+	if options.Default ~= nil then
+		return options.Default
+	end
+	return fallback
+end
+local function keep(options, value)
+	if options.Save then
+		settings.Saved[options.Save] = value
+		save()
+	end
+end
+
+-- section:Button({ Name = "Say Hi", Info = "A small text", Callback = function() end })
+function Section:Button(options)
+	local line = row(self, options)
+	local go = slant("mini", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, -40, 0.5, 0), Size = UDim2.fromOffset(62, 29), Parent = line }, true).holder
+	label({ Size = UDim2.fromScale(1, 1), Text = (options.Label or "Run"):upper(), FontFace = TITLE, TextSize = 12, TextColor3 = WHITE, TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 2, Parent = go })
+	hover(press(line, function()
+		go.Size = UDim2.fromOffset(52, 24)
+		move(go, 0.4, { Size = UDim2.fromOffset(62, 29) }, Enum.EasingStyle.Back)
+		tell(options)
+	end), line)
+end
+
+-- section:Toggle({ Name = "Night Mode", Default = false, Save = "night", Callback = function(isOn) end })
+function Section:Toggle(options)
+	local line, value = row(self, options), first(options, false) == true
+	local track = slant("mini", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -10, 0.5, 0), Size = UDim2.fromOffset(50, 24), Parent = line })
+	local fill = sprite("mini", { Size = UDim2.fromScale(1, 1), Color = "Accent", ImageTransparency = 1, Parent = track.holder })
+	local knob = sprite("mini", { AnchorPoint = Vector2.new(0, 0.5), Size = UDim2.fromOffset(22, 16), ImageColor3 = WHITE, ZIndex = 3, Parent = track.holder })
+	local function show(seconds)
+		move(fill, seconds, { ImageTransparency = value and 0 or 1 })
+		move(track.glow, seconds, { ImageTransparency = value and 0.45 or 1 })
+		move(knob, seconds, { Position = UDim2.new(0, value and 23 or 5, 0.5, 0), ImageTransparency = value and 0 or 0.45 }, Enum.EasingStyle.Back)
+	end
+	show(0)
+	local control = {}
+	function control:Set(now)
+		value = now == true
+		show(0.3)
+		keep(options, value)
+		tell(options, value)
+	end
+	function control:Get()
+		return value
+	end
+	hover(press(line, function()
+		control:Set(not value)
+	end), line)
+	return control
+end
+
+-- section:Slider({ Name = "Size", Min = 1, Max = 10, Step = 1, Default = 5, Suffix = "%", Callback = function(number) end })
+function Section:Slider(options)
+	local low, high, step = options.Min or 0, options.Max or 100, options.Step or 1
+	local line, value = row(self, { Name = options.Name }, 56), tonumber(first(options, options.Min or 0)) or low
+	local number = label({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 8), Size = UDim2.fromOffset(72, 20), FontFace = TITLE, TextSize = 16, TextXAlignment = Enum.TextXAlignment.Right, Text = "", Parent = line })
+	paint(number, "TextColor3", "Soft")
+	line:FindFirstChildOfClass("TextLabel").Size = UDim2.new(1, -90, 0, 36)
+	local track = box({ Position = UDim2.new(0, 12, 1, -17), Size = UDim2.new(1, -24, 0, 5), BackgroundColor3 = WHITE, BackgroundTransparency = 0.86, Parent = line })
+	local fill = box({ Size = UDim2.fromScale(0, 1), Parent = track }, { make("UIGradient", { Color = ColorSequence.new(rgb(0x777777), WHITE) }) })
+	paint(fill, "BackgroundColor3", "Accent")
+	local knob = clear({ AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(17, 17), ZIndex = 3, Parent = track })
+	sprite("orb", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(3, 3), Color = "Accent", Parent = knob })
+	sprite("gem", { Size = UDim2.fromScale(1, 1), ImageColor3 = WHITE, Parent = knob })
+	local function show(seconds)
+		local part = high > low and (value - low) / (high - low) or 0
+		number.Text = (step % 1 == 0 and tostring(math.round(value)) or string.format("%.2f", value)) .. (options.Suffix or "")
+		move(fill, seconds, { Size = UDim2.fromScale(part, 1) })
+		move(knob, seconds, { Position = UDim2.fromScale(part, 0.5) })
+	end
+	local control = {}
+	function control:Set(now, quiet)
+		now = math.clamp(low + math.round((now - low) / step) * step, low, high)
+		if now == value then
+			return
+		end
+		value = now
+		show(quiet and 0 or 0.12)
+		keep(options, value)
+		tell(options, value)
+	end
+	function control:Get()
+		return value
+	end
+	value = math.clamp(value, low, high)
+	show(0)
+	local click = press(line)
+	hover(click, line)
+	onDrag(click, function(position, _, start)
+		if start then
+			if self.tab.sides then
+				self.tab.page.ScrollingEnabled = false
+			end
+			move(knob, 0.2, { Size = UDim2.fromOffset(22, 22) }, Enum.EasingStyle.Back)
+		end
+		local left = (track.AbsolutePosition.X - root.AbsolutePosition.X) / root.AbsoluteSize.X
+		local wide = track.AbsoluteSize.X / root.AbsoluteSize.X
+		control:Set(low + math.clamp((spotOn(position).X - left) / wide, 0, 1) * (high - low))
+	end, function()
+		if self.tab.sides then
+			self.tab.page.ScrollingEnabled = true
+		end
+		move(knob, 0.25, { Size = UDim2.fromOffset(17, 17) })
+	end)
+	return control
+end
+
+-- section:Dropdown({ Name = "Mode", Options = { "A", "B" }, Default = "A", Callback = function(choice) end })
+function Section:Dropdown(options)
+	local line, value, isOpen = row(self, options), first(options, options.Options[1]), false
+	line.ClipsDescendants = true
+	local shown = label({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -34, 0, 0), Size = UDim2.fromOffset(110, 44), Text = tostring(value), FontFace = STRONG, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Right, Parent = line })
+	paint(shown, "TextColor3", "Soft")
+	local arrow = icon("down", 15, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 15), ImageColor3 = MUTED, Parent = line })
+	local choices = clear({ Position = UDim2.fromOffset(8, 44), Size = UDim2.new(1, -16, 0, #options.Options * 34), Parent = line }, { list(2) })
+	local control, marks = {}, {}
+	local function open(now)
+		isOpen = now
+		move(line, 0.35, { Size = UDim2.new(1, 0, 0, isOpen and 50 + #options.Options * 34 or 44) })
+		move(arrow, 0.35, { Rotation = isOpen and 180 or 0 })
+	end
+	local function show()
+		shown.Text = tostring(value)
+		for option, back in marks do
+			move(back, 0.2, { BackgroundTransparency = option == value and 0.75 or 1 })
+		end
+	end
+	function control:Set(now)
+		value = now
+		show()
+		keep(options, value)
+		tell(options, value)
+	end
+	function control:Get()
+		return value
+	end
+	for i, option in options.Options do
+		local back = box({ Size = UDim2.new(1, 0, 0, 32), LayoutOrder = i, Parent = choices }, { round(2), label({ Position = UDim2.fromOffset(12, 0), Size = UDim2.new(1, -24, 1, 0), Text = tostring(option), TextSize = 13 }) })
+		paint(back, "BackgroundColor3", "Accent")
+		marks[option] = back
+		press(back, function()
+			control:Set(option)
+			open(false)
+		end).ZIndex = 30
+	end
+	show()
+	local head = press(line, function()
+		open(not isOpen)
+	end)
+	head.Size = UDim2.new(1, 0, 0, 44)
+	hover(head, line)
+	return control
+end
+
+-- section:Input({ Name = "Your Name", Placeholder = "Type here", Callback = function(text) end })
+function Section:Input(options)
+	local line = row(self, options)
+	local field = box({ AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -8, 0.5, 0), Size = UDim2.fromOffset(120, 30), BackgroundColor3 = BLACK, BackgroundTransparency = 0.45, Parent = line }, { round(3) })
+	local ring = edge(1, 0.88)
+	ring.Parent = field
+	local typed = make("TextBox", {
+		BackgroundTransparency = 1, Position = UDim2.fromOffset(10, 0), Size = UDim2.new(1, -20, 1, 0), Text = tostring(first(options, "")), PlaceholderText = options.Placeholder or "Type Here", PlaceholderColor3 = MUTED,
+		TextColor3 = TEXT, FontFace = REGULAR, TextSize = math.round(13 * WORDS), TextXAlignment = Enum.TextXAlignment.Left, ClearTextOnFocus = false, ClipsDescendants = true, Parent = field,
+	})
+	on(typed.Focused, function()
+		move(ring, 0.2, { Color = theme.Accent, Transparency = 0 })
+	end)
+	on(typed.FocusLost, function()
+		move(ring, 0.3, { Color = WHITE, Transparency = 0.88 })
+		keep(options, typed.Text)
+		tell(options, typed.Text)
+	end)
+	return { Get = function() return typed.Text end, Set = function(_, text) typed.Text = text end }
+end
+
+-- section:Keybind({ Name = "Open", Default = Enum.KeyCode.F, Callback = function() end, Changed = function(key) end })
+function Section:Keybind(options)
+	local line, key, listening = row(self, options), options.Default or Enum.KeyCode.F, false
+	local saved = options.Save and settings.Saved[options.Save]
+	key = saved and safely(function() return Enum.KeyCode[saved] end) or key
+	local cap = box({ AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -8, 0.5, 0), Size = UDim2.fromOffset(96, 28), BackgroundColor3 = BLACK, BackgroundTransparency = 0.45, Parent = line }, { round(3), edge(1, 0.8) })
+	local shown = label({ Size = UDim2.fromScale(1, 1), Text = keyName(key), FontFace = STRONG, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Center, Parent = cap })
+	hover(press(line, function()
+		listening = true
+		shown.Text = "Press A Key"
+	end), line)
+	on(UserInput.InputBegan, function(input, busy)
+		if input.UserInputType ~= Enum.UserInputType.Keyboard then
+			return
+		end
+		if listening then
+			listening = false
+			if input.KeyCode ~= Enum.KeyCode.Escape then
+				key = input.KeyCode
+				keep(options, key.Name)
+				if options.Changed then
+					options.Changed(key)
+				end
+			end
+			shown.Text = keyName(key)
+		elseif input.KeyCode == key and not busy then
+			tell(options)
+		end
+	end)
+	if options.Changed then
+		options.Changed(key)
+	end
+end
+
+-- section:Text("Some words")
+function Section:Text(words)
+	self.count += 1
+	return label({ Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Text = words, TextWrapped = true, TextTruncate = Enum.TextTruncate.None, TextSize = 13, TextColor3 = MUTED, LayoutOrder = self.count, Parent = self.card }, { pad(4, 2, 4, 6) })
+end
+
+------------------------------------------------------------------ SEARCH
+
+local function closeSearch()
+	move(results, 0.2, { Size = UDim2.fromOffset(246, 0) })
+	task.delay(0.2, function()
+		if query.Text == "" then
+			results.Visible = false
+		end
+	end)
+end
+local function search()
+	for _, child in results:GetChildren() do
+		if child:IsA("Frame") then
+			child:Destroy()
+		end
+	end
+	local words, found = query.Text:lower(), 0
+	if words == "" then
+		return closeSearch()
+	end
+	for _, control in controls do
+		if found < 5 and control.name:lower():find(words, 1, true) then
+			found += 1
+			local line = box({ Size = UDim2.new(1, 0, 0, 34), BackgroundColor3 = WHITE, BackgroundTransparency = 0.95, LayoutOrder = found, Parent = results }, {
+				round(2), label({ Position = UDim2.fromOffset(10, 0), Size = UDim2.new(1, -90, 1, 0), Text = control.name, FontFace = STRONG, TextSize = 13 }),
+				label({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -10, 0, 0), Size = UDim2.fromOffset(70, 34), Text = control.tab.title, TextColor3 = MUTED, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Right }),
+			})
+			local click = make("TextButton", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Text = "", ZIndex = 20, Parent = line })
+			click.Activated:Connect(function()
+				query.Text = ""
+				finder.Visible = false
+				openTab(control.tab)
+				local page = control.tab.page
+				page.CanvasPosition = Vector2.new(0, math.max(0, (control.line.AbsolutePosition.Y - page.AbsolutePosition.Y) / math.max(rootScale.Scale, 0.01) + page.CanvasPosition.Y - 120))
+				control.line.BackgroundColor3 = theme.Accent
+				move(control.line, 1.4, { BackgroundColor3 = theme.Panel })
+			end)
+		end
+	end
+	if found == 0 then
+		box({ Size = UDim2.new(1, 0, 0, 34), BackgroundTransparency = 1, Parent = results }, { label({ Position = UDim2.fromOffset(10, 0), Size = UDim2.new(1, -20, 1, 0), Text = "Nothing Found", TextColor3 = MUTED, TextSize = 13 }) })
+		found = 1
+	end
+	results.Visible = true
+	move(results, 0.25, { Size = UDim2.fromOffset(246, found * 36 + 8) })
+end
+on(query:GetPropertyChangedSignal("Text"), search)
+
+------------------------------------------------------------------ HOME
+
+local home = newTab("Home", "home", true)
+home.isHome = true
+do
+	local page = home.page
+	paint(label({ Position = UDim2.fromOffset(34, 4), Size = UDim2.fromOffset(250, 20), Text = "WELCOME BACK", FontFace = TITLE, TextSize = 15, Parent = page }), "TextColor3", "Soft")
+	sprite("slash", { Position = UDim2.fromOffset(4, 6), Size = UDim2.fromOffset(24, 15), Color = "Accent", Parent = page })
+	local long = #player.DisplayName
+	label({ Position = UDim2.fromOffset(2, 22), Size = UDim2.fromOffset(330, 62), Text = player.DisplayName:upper(), FontFace = TITLE, TextSize = long > 14 and 26 or long > 9 and 36 or 48, Parent = page })
+	local years = player.AccountAge / 365
+	label({
+		Position = UDim2.fromOffset(4, 84), Size = UDim2.fromOffset(300, 18), TextColor3 = TEXT, TextTransparency = 0.25, TextSize = 12, Parent = page,
+		Text = "@" .. player.Name .. "  •  " .. (years >= 1 and string.format("%.1f Years", years) or player.AccountAge .. " Days") .. " On Roblox",
+	})
+	for i, one in { { "Discord", "Join our server", "users", CONFIG.Discord }, { "YouTube", "@kyielpambid", "play", CONFIG.YouTube } } do
+		local card = slant("tab", { Position = UDim2.fromOffset(32 - i * 14, 62 + i * 56), Size = UDim2.fromOffset(212, 50), Parent = page }, i == 1)
+		icon(one[3], 20, { Position = UDim2.fromOffset(30, 15), ImageColor3 = WHITE, Parent = card.holder })
+		label({ Position = UDim2.fromOffset(62, 5), Size = UDim2.fromOffset(120, 22), Text = one[1]:upper(), FontFace = TITLE, TextSize = 16, Parent = card.holder })
+		label({ Position = UDim2.fromOffset(62, 26), Size = UDim2.fromOffset(130, 16), Text = one[2], TextTransparency = 0.25, TextSize = 11, Parent = card.holder })
+		local click = press(card.holder, function()
+			card.holder.Size = UDim2.fromOffset(202, 47)
+			move(card.holder, 0.4, { Size = UDim2.fromOffset(212, 50) }, Enum.EasingStyle.Back)
+			copy(one[1] .. " Link", one[4])
+		end)
+		on(click.MouseEnter, function()
+			move(card.glow, 0.2, { ImageTransparency = 0 })
+		end)
+		on(click.MouseLeave, function()
+			move(card.glow, 0.3, { ImageTransparency = i == 1 and 0.35 or 1 })
+		end)
+	end
+
+	-- You, standing on a light
+	local stage = clear({ Position = UDim2.fromOffset(462, 6), Size = UDim2.fromOffset(204, 320), Parent = page })
+	local beam = sprite("beam", { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.fromOffset(102, 292), Size = UDim2.fromOffset(196, 270), Color = "Accent", ImageTransparency = 0.25, Parent = stage })
+	local ground = sprite("pad", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(102, 288), Size = UDim2.fromOffset(236, 84), Color = "Soft", Parent = stage })
+	local view = make("ViewportFrame", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Ambient = rgb(0x8E88A0), LightColor = WHITE, LightDirection = Vector3.new(-0.6, -1, -1), Parent = stage })
+	view.CurrentCamera = make("Camera", { FieldOfView = 30, CFrame = CFrame.lookAt(Vector3.new(0, 1.4, -14.5), Vector3.new(0, -0.35, 0)), Parent = view })
+	local model = make("WorldModel", { Parent = view })
+
+	local me, spin, pushed, from = nil, 0.35, 0, 0
+	local function showMe()
+		local body = player.Character
+		if not body or not body:FindFirstChildOfClass("Humanoid") then
+			return
+		end
+		local could = body.Archivable
+		body.Archivable = true
+		local twin = body:Clone()
+		body.Archivable = could
+		if not twin then
+			return
+		end
+		for _, part in twin:GetDescendants() do
+			if part:IsA("LuaSourceContainer") or part:IsA("Sound") or part:IsA("ForceField") or part:IsA("BillboardGui") then
+				part:Destroy()
+			elseif part.Name == "HumanoidRootPart" and part:IsA("BasePart") then
+				part.Anchored = true
+			end
+		end
+		if me then
+			me:Destroy()
+		end
+		me = twin
+		me.Name = "Me"
+		me.Parent = model
+		local human = me:FindFirstChildOfClass("Humanoid")
+		human.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+		safely(function()
+			local breathe = Instance.new("Animation")
+			breathe.AnimationId = human.RigType == Enum.HumanoidRigType.R15 and "rbxassetid://507766388" or "rbxassetid://180435571"
+			local mover = human:FindFirstChildOfClass("Animator") or make("Animator", { Parent = human })
+			local track = mover:LoadAnimation(breathe)
+			track.Looped = true
+			track:Play()
+		end)
+	end
+	task.spawn(safely, showMe)
+	on(player.CharacterAppearanceLoaded, function()
+		task.wait(0.5)
+		if alive then
+			safely(showMe)
+		end
+	end)
+	onDrag(press(stage), function(position, start, begun)
+		if begun then
+			from = spin
+		end
+		spin = from + (position.X - start.X) * 0.012
+		pushed = os.clock()
+	end)
+
+	-- Live numbers
+	local function tile(i, name, sign)
+		local card = slant("stat", { Position = UDim2.fromOffset((i - 1) * 146 - 4, 334), Size = UDim2.fromOffset(152, 58), Parent = page }).holder
+		paint(icon(sign, 13, { Position = UDim2.fromOffset(28, 10), Parent = card }), "ImageColor3", "Soft")
+		label({ Position = UDim2.fromOffset(46, 6), Size = UDim2.fromOffset(84, 20), Text = name:upper(), FontFace = TITLE, TextSize = 11, TextTransparency = 0.3, Parent = card })
+		return card, label({ Position = UDim2.fromOffset(20, 23), Size = UDim2.fromOffset(110, 31), Text = "0", FontFace = TITLE, TextSize = 23, Parent = card })
+	end
+	local fpsCard, fpsText = tile(1, "FPS", "activity")
+	local pingCard, pingText = tile(2, "Ping", "wifi")
+	local _, crowdText = tile(3, "Players", "users")
+	local _, timeText = tile(4, "Playing", "clock")
+	local pingBars = {}
+	for i = 1, 4 do
+		pingBars[i] = box({ AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromOffset(86 + (i - 1) * 7, 47), Size = UDim2.fromOffset(4, 3 + i * 4), Parent = pingCard })
+	end
+	local bars, history = {}, {}
+	for i = 1, 14 do
+		history[i] = 0
+		bars[i] = box({ AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromOffset(62 + (i - 1) * 5, 47), Size = UDim2.fromOffset(3, 2), BackgroundTransparency = 0.7 * (1 - i / 14), Parent = fpsCard })
+		paint(bars[i], "BackgroundColor3", "Soft")
+	end
+
+	local started, frames, last = os.clock(), 0, os.clock()
+	home.step = function(now, delta)
+		frames += 1
+		if now - pushed > 1.5 then
+			spin += delta * 0.5
+		end
+		if current == home then
+			if me and me.PrimaryPart then
+				me:PivotTo(CFrame.new(0, 0, 0) * CFrame.Angles(0, spin, 0))
+			end
+			local pulse = math.sin(now * 2.2) * 0.5 + 0.5
+			ground.Size = UDim2.fromOffset(232 + pulse * 10, 83 + pulse * 4)
+			beam.ImageTransparency = 0.15 + pulse * 0.25
+		end
+		if now - last < 0.5 then
+			return
+		end
+		local fps = math.round(frames / (now - last))
+		frames, last = 0, now
+		table.remove(history, 1)
+		table.insert(history, fps)
+		if current ~= home then
+			return
+		end
+		local best = math.max(60, table.unpack(history))
+		for i, bar in bars do
+			move(bar, 0.4, { Size = UDim2.fromOffset(3, 2 + history[i] / best * 20) })
+		end
+		fpsText.Text = tostring(fps)
+		local ping = math.round((safely(player.GetNetworkPing, player) or 0) * 1000)
+		pingText.Text = tostring(ping)
+		local good = ping < 90 and 4 or ping < 160 and 3 or ping < 260 and 2 or 1
+		for i, bar in pingBars do
+			bar.BackgroundColor3 = i <= good and (good >= 3 and KINDS.Good or good == 2 and KINDS.Warn or KINDS.Bad) or WHITE
+			bar.BackgroundTransparency = i <= good and 0 or 0.85
+		end
+		crowdText.Text = #Players:GetPlayers() .. "/" .. Players.MaxPlayers
+		local seconds = math.floor(now - started)
+		timeText.Text = seconds >= 3600 and string.format("%d:%02d:%02d", seconds // 3600, seconds // 60 % 60, seconds % 60) or string.format("%d:%02d", seconds // 60, seconds % 60)
+	end
+end
+
+------------------------------------------------------------------ THEME
+
+local themeRings = {}
+local function setTheme(name)
+	theme = findTheme(name)
+	settings.Theme = theme[1]
+	for _, one in painted do
+		move(one[1], 0.6, { [one[2]] = theme[one[3]] })
+	end
+	for _, run in themed do
+		run(theme)
+	end
+	for other, ring in themeRings do
+		move(ring, 0.25, { Transparency = other == theme[1] and 0 or 0.7 })
+	end
+	save()
+end
+UI.SetTheme = function(_, name)
+	setTheme(name)
+end
+
+------------------------------------------------------------------ THE LIGHT AROUND THE WINDOW (3D)
+
+local shards = {}
+local function neon(size)
+	local part = make("Part", { Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false, Material = Enum.Material.Neon, Size = size, Parent = world })
+	return part
+end
+for i = 1, 40 do -- 32 dashes in one clean ring, and 8 cubes that fly the other way
+	local cube = i > 32
+	local part = neon(cube and Vector3.new(0.13, 0.13, 0.13) or Vector3.new(i % 4 == 0 and 0.62 or 0.3, 0.035, 0.035))
+	paint(part, "Color", (cube or i % 4 == 0) and "Soft" or "Accent")
+	shards[i] = { part = part, cube = cube, at = (cube and (i - 32) / 8 or i / 32) * math.pi * 2, turn = dice:NextNumber(0, 6), far = cube and dice:NextNumber(1.05, 1.16) or 1 }
+end
+
+------------------------------------------------------------------ EVERY FRAME
+
+local isOpen, shown, speed = false, 0, 0 -- shown goes from 0 to 1 like a spring
+local touch = UserInput.TouchEnabled and not UserInput.MouseEnabled
+local laidOut
+
+local function layout()
+	local threeD = settings.ThreeD
+	if laidOut == threeD then
+		return
+	end
+	laidOut = threeD
+	root.Parent = threeD and surface or screen
+	circle.Parent = threeD and backSurface or screen
+	circle.ZIndex = 0
+end
+
+local function frame(delta)
+	delta = math.min(delta, 0.1)
+	local now, camera = os.clock(), workspace.CurrentCamera
+	if not camera then
+		return
+	end
+	if world.Parent ~= camera then
+		world.Parent = camera
+	end
+	local size = camera.ViewportSize
+
+	-- open and close
+	local goal = isOpen and 1 or 0
+	if settings.Motion then
+		speed += ((goal - shown) * 120 - speed * 17) * delta
+		shown += speed * delta
+		if math.abs(goal - shown) < 0.001 and math.abs(speed) < 0.01 then
+			shown, speed = goal, 0
+		end
+	else
+		shown, speed = goal, 0
+	end
+	local visible = shown > 0.02
+	root.Visible = visible
+	surface.Enabled = visible and settings.ThreeD
+	circle.Visible = visible and settings.Particles
+	backSurface.Enabled = surface.Enabled and settings.Particles
+	noteScale.Scale = math.clamp(size.Y / 640, 0.72, 1.3)
+	home.step(now, delta)
+
+	local small = math.min(size.X * 0.84 / WIDE, size.Y * (touch and 0.77 or 0.74) / HIGH, 2.2) * settings.Size / 100
+	local spinning = visible and settings.ThreeD and settings.Particles
+	if visible then
+		-- lean after your mouse, or slowly by itself on a phone
+		local lean = Vector2.new(math.sin(now * 0.6) * 0.55, math.cos(now * 0.45) * 0.5)
+		if not touch then
+			local mouse = UserInput:GetMouseLocation()
+			lean = Vector2.new(math.clamp(mouse.X / size.X * 2 - 1, -1, 1), math.clamp(mouse.Y / size.Y * 2 - 1, -1, 1))
+		end
+		if dragging or not settings.Motion then
+			lean = dragging and tilt or Vector2.zero
+		end
+		tilt = tilt:Lerp(lean, 1 - math.exp(-delta * 5))
+
+		if settings.Motion then
+			local pulse = math.sin(now * 1.7) * 0.5 + 0.5
+			for _, rim in rims do
+				rim.ImageTransparency = pulse * 0.28
+			end
+			knightBody.Position = UDim2.fromOffset(-tilt.X * 7, -tilt.Y * 4)
+			knightLight.Position = knightBody.Position
+			for i, one in stare do
+				one.Position = UDim2.new(i == 1 and 0.424 or 0.471, -tilt.X * 7, i == 1 and 0.1155 or 0.1105, -tilt.Y * 4)
+				one.ImageTransparency = now % 6 < 0.14 and 1 or 0.1 + pulse * 0.35 + knightLight.ImageTransparency * 0.6
+			end
+			circleOut.Rotation = now * 7 % 360
+			circleIn.Rotation = -now * 11 % 360
+			for _, ash in ashes do
+				local y = (ash.at - now * ash.speed) % 1
+				ash.thing.Position = UDim2.fromScale(ash.x + math.sin(now + ash.turn) * ash.sway, y)
+				ash.thing.Rotation = now * 40 * (ash.sway * 30) + ash.turn * 57
+				ash.thing.ImageTransparency = settings.Particles and 1 - math.sin(y * math.pi) * 0.8 or 1
+			end
+		end
+
+		if settings.ThreeD then
+			local far = 7
+			local high = 2 * far * math.tan(math.rad(camera.FieldOfView / 2))
+			local studs = high / size.Y -- one pixel of the screen, that far away
+			local tall = (HIGH + ROOF * 2) * small * studs * (0.55 + 0.45 * shown)
+			local wide = tall * (WIDE + SIDE * 2) / (HIGH + ROOF * 2)
+			if math.abs(plate.Size.Y - tall) > 0.002 then
+				plate.Size = Vector3.new(wide, tall, 0.05)
+			end
+			local place = camera.CFrame * CFrame.new(offset.X * size.X * studs, (-offset.Y - 0.055) * size.Y * studs - (1 - shown) * 1.2, -far)
+				* CFrame.Angles(-tilt.Y * 0.09 + (1 - shown) * 0.5, -tilt.X * 0.15 + (1 - shown) * 1.1, 0)
+			plate.CFrame = place * CFrame.Angles(0, math.pi, 0)
+			rootScale.Scale = SHARP
+			-- the circle hangs behind the window, really further away
+			local ring = CIRCLE / HIGH * HIGH * small * studs * 1.24 * (1.6 - 0.6 * shown)
+			backPlate.Size = Vector3.new(ring, ring, 0.05)
+			backPlate.CFrame = place * CFrame.new(wide * 0.04, tall * 0.04, -1.6) * CFrame.Angles(0, math.pi, 0)
+			circle.Position = UDim2.fromScale(0.5, 0.5)
+			circleScale.Scale = 1024 / CIRCLE
+			root.Position = UDim2.fromScale(0.5, 0.5)
+			if spinning then
+				local parts, places = {}, {}
+				local a, b = WIDE * small * studs * 0.62, HIGH * small * studs * 0.68
+				for i, shard in shards do
+					local angle = shard.at + now * (shard.cube and -0.13 or 0.2)
+					local out = shard.far * (1.7 - shown * 0.7)
+					parts[i] = shard.part
+					places[i] = place * CFrame.new(math.cos(angle) * a * out, math.sin(angle) * b * out + tall * 0.02, -0.7 - math.sin(angle * 2 + now * 0.5) * 0.35)
+						* (shard.cube and CFrame.Angles(now + shard.turn, now * 0.7, 0.7) or CFrame.Angles(0, 0, math.atan2(math.cos(angle) * b, -math.sin(angle) * a)))
+				end
+				workspace:BulkMoveTo(parts, places, Enum.BulkMoveMode.FireCFrameChanged)
+			end
+		else
+			rootScale.Scale = small * (0.7 + 0.3 * shown)
+			root.Position = UDim2.fromScale(0.5 + offset.X, 0.545 + offset.Y + (1 - shown) * 0.6)
+			circleScale.Scale = small * (0.5 + 0.5 * shown)
+			circle.Position = UDim2.fromScale(0.52 + offset.X + tilt.X * 0.01, 0.52 + offset.Y + (1 - shown) * 0.6 + tilt.Y * 0.01)
+		end
+	end
+	for _, shard in shards do
+		local see = spinning and 1 - math.clamp(shown, 0, 1) * 0.95 or 1
+		if math.abs(shard.part.Transparency - see) > 0.01 then
+			shard.part.Transparency = see
+		end
+	end
+end
+
+local function toggle(now)
+	if now == nil then
+		now = not isOpen
+	end
+	isOpen = now
+	if isOpen then
+		layout()
+	end
+end
+UI.Toggle = function(_, now)
+	toggle(now)
+end
+
+-- The button with the eyes that is always there
+local orb = clear({ AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0, 46, 0.5, 0), Size = UDim2.fromOffset(60, 60), Visible = false, ZIndex = 4, Parent = screen })
+do
+	sprite("hexglow", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(1.5, 1.5), Color = "Accent", ImageTransparency = 0.2, Parent = orb })
+	sprite("hex", { Size = UDim2.fromScale(1, 1), Color = "Base", Parent = orb })
+	sprite("hexline", { Size = UDim2.fromScale(1, 1), Color = "Accent", Parent = orb })
+	for i, lean in { 16, -16 } do
+		local at = UDim2.fromScale(i == 1 and 0.33 or 0.67, 0.53)
+		sprite("orb", { AnchorPoint = Vector2.new(0.5, 0.5), Position = at, Size = UDim2.fromOffset(34, 24), Color = "Accent", Parent = orb })
+		paint(box({ AnchorPoint = Vector2.new(0.5, 0.5), Position = at, Size = UDim2.fromOffset(13, 5), Rotation = lean, Parent = orb }, { round(true) }), "BackgroundColor3", "Soft")
+	end
+	local start, moved = nil, false
+	onDrag(press(orb), function(position, begin, isFirst)
+		if isFirst then
+			start, moved = orb.Position, false
+		end
+		local by = position - begin
+		if math.abs(by.X) + math.abs(by.Y) > 8 then
+			moved = true
+		end
+		if moved then
+			local size = workspace.CurrentCamera.ViewportSize
+			orb.Position = UDim2.fromOffset(math.clamp(start.X.Scale * size.X + start.X.Offset + by.X, 34, size.X - 34), math.clamp(start.Y.Scale * size.Y + start.Y.Offset + by.Y, 34, size.Y - 34))
+		end
+	end, function()
+		if not moved then
+			orb.Size = UDim2.fromOffset(50, 50)
+			move(orb, 0.4, { Size = UDim2.fromOffset(60, 60) }, Enum.EasingStyle.Back)
+			toggle()
+		end
+	end)
+end
+topButton("x", 800, function()
+	toggle(false)
+	UI:Notify({ Title = "Menu Closed", Text = touch and "Tap the eyes to open it" or "Press " .. keyName() .. " or the eyes to open it" })
+end)
+
+------------------------------------------------------------------ SETTINGS AND CONSOLE (they go under your own tabs)
+
+local function lastTabs()
+	-- every theme is a small picture of him in that color
+	local colors = newTab("Themes", "brush", true)
+	for i, one in THEMES do
+		local card = box({
+			Position = UDim2.fromOffset(4 + (i - 1) % 4 * 166, 4 + (i - 1) // 4 * 131), Size = UDim2.fromOffset(154, 119), BackgroundColor3 = one.Base, ClipsDescendants = true, Parent = colors.page,
+		}, { round(3) })
+		box({ Size = UDim2.fromScale(1, 1), BackgroundColor3 = one.Accent, Parent = card }, { make("UIGradient", { Rotation = 115, Transparency = NumberSequence.new(0.35, 1) }) })
+		for _, part in { "knight", "knightlight" } do
+			sprite(part, { ImageRectOffset = Vector2.new(130, 6), ImageRectSize = Vector2.new(480, 371), Size = UDim2.fromScale(1, 1), ImageColor3 = part == "knight" and one.Art or one.Soft, Parent = card })
+		end
+		box({ AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, 54), BackgroundColor3 = one.Base, Parent = card }, { make("UIGradient", { Rotation = 90, Transparency = NumberSequence.new(1, 0) }) })
+		label({ Position = UDim2.new(0, 11, 1, -31), Size = UDim2.new(1, -20, 0, 26), Text = one[1]:upper(), FontFace = TITLE, TextSize = 16, Parent = card })
+		box({ AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -10, 1, -12), Size = UDim2.fromOffset(20, 4), BackgroundColor3 = one.Accent, Parent = card })
+		local ring = make("UIStroke", { Color = one.Accent, Thickness = 2, Transparency = one == theme and 0 or 0.7, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = card })
+		themeRings[one[1]] = ring
+		press(card, function()
+			setTheme(one[1])
+		end)
+	end
+
+	local setup = newTab("Settings", "gear")
+	topButton("gear", 754, function()
+		openTab(setup)
+	end)
+	local look = setup:Section("Window", 1)
+	local function setting(name, info, key, after)
+		look:Toggle({ Name = name, Info = info, Default = settings[key], Callback = function(value)
+			settings[key] = value
+			save()
+			if after then
+				after()
+			end
+		end })
+	end
+	setting("3D Window", "Stands in the game and moves", "ThreeD", layout)
+	setting("Particles", "Ashes, light ring and circle", "Particles")
+	setting("Animations", "Turn off on a slow phone", "Motion")
+	look = setup:Section("Control", 2)
+	look:Slider({ Name = "Window Size", Min = 70, Max = 115, Step = 5, Default = settings.Size, Suffix = "%", Callback = function(value)
+		settings.Size = value
+		save()
+	end })
+	look:Keybind({ Name = "Open Key", Default = CONFIG.OpenKey, Save = "OpenKey", Callback = function()
+		toggle()
+	end, Changed = function(key)
+		CONFIG.OpenKey = key
+	end })
+	look:Button({ Name = "Center The Window", Label = "Center", Callback = function()
+		offset = Vector2.zero
+	end })
+	look:Button({ Name = "Remove The Menu", Label = "Remove", Callback = function()
+		screen:Destroy()
+	end })
+
+	local console = newTab("Console", "terminal", true, 428)
+	local back = panel({ Position = UDim2.fromOffset(4, 4), Size = UDim2.new(1, -12, 1, -12), Parent = console.page }, 0.08)
+	heading("Console", back)
+	local lines = make("ScrollingFrame", {
+		BackgroundTransparency = 1, BorderSizePixel = 0, Position = UDim2.fromOffset(16, 48), Size = UDim2.new(1, -24, 1, -60), CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		ScrollBarThickness = 3, ZIndex = 4, Parent = back,
+	}, { list(4) })
+	paint(lines, "ScrollBarImageColor3", "Accent")
+	local number = 0
+	addLine = function(line)
+		number += 1
+		local color = (KINDS[line[3]] or theme.Soft):ToHex()
+		local safe = line[2]:gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;")
+		label({
+			Size = UDim2.new(1, -10, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, RichText = true, TextWrapped = true, TextTruncate = Enum.TextTruncate.None, FontFace = MONO, TextSize = 13, LayoutOrder = number,
+			Text = string.format('<font color="#%s">%s</font>  %s', color, line[1], safe), Parent = lines,
+		})
+		local all = lines:GetChildren()
+		if #all > 82 then
+			for _, child in all do
+				if child:IsA("TextLabel") and child.LayoutOrder <= number - 80 then
+					child:Destroy()
+				end
+			end
+		end
+		lines.CanvasPosition = Vector2.new(0, 100000)
+	end
+	for _, line in logLines do
+		addLine(line)
+	end
+	local wipe = slant("mini", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -14, 0, 9), Size = UDim2.fromOffset(66, 28), ZIndex = 4, Parent = back }).holder
+	label({ Size = UDim2.fromScale(1, 1), Text = "CLEAR", FontFace = TITLE, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Center, Parent = wipe })
+	press(wipe, function()
+		table.clear(logLines)
+		for _, child in lines:GetChildren() do
+			if child:IsA("TextLabel") then
+				child:Destroy()
+			end
+		end
+	end)
+end
+
+------------------------------------------------------------------ THE START
+
+local function intro()
+	local size = workspace.CurrentCamera.ViewportSize
+	local fit = math.clamp(math.min(size.X / 1280, size.Y / 720), 0.42, 2.4)
+	local night = theme.Base:Lerp(BLACK, 0.6)
+	local cover = box({ Size = UDim2.fromScale(1, 1), BackgroundColor3 = night, ZIndex = 100, Active = true, Parent = screen })
+	local running, skip, power = true, false, 0 -- power: how far the light has grown, 0 to 1
+
+	---- the scene: everything that shakes and later gets cut in two
+	local scene = clear({ Size = UDim2.fromScale(1, 1), ClipsDescendants = true, Parent = cover })
+	local cover1024 = math.max(size.X / 1024, size.Y / 535) * 1.2
+	local stage = clear({ AnchorPoint = Vector2.new(0.46, 0.3), Position = UDim2.fromScale(0.5, 0.36), Size = UDim2.fromOffset(1024 * cover1024, 535 * cover1024), Parent = scene })
+	local stageZoom = make("UIScale", { Scale = settings.Motion and 1.3 or 1, Parent = stage })
+	local function put(name, x, y, wide, high, properties)
+		properties.AnchorPoint = Vector2.new(0.5, 0.5)
+		properties.Position = UDim2.fromScale(x, y)
+		properties.Size = UDim2.fromOffset(wide * cover1024, high * cover1024)
+		properties.Parent = properties.Parent or stage
+		return sprite(name, properties)
+	end
+	local gate = put("gate", 0.5, 0.5, 1024, 535, { ImageTransparency = 1, ImageColor3 = theme.Art })
+	local gateLight = put("gatelight", 0.5, 0.5, 1024, 535, { ImageTransparency = 1, ImageColor3 = theme.Soft })
+	local rays = put("rays", 0.462, 0.26, 900, 900, { ImageTransparency = 1, ImageColor3 = theme.Soft })
+	local ring = put("sigilout", 0.462, 0.36, 430, 430, { ImageTransparency = 1, ImageColor3 = theme.Soft })
+	local star = put("sigilin", 0.462, 0.36, 326, 326, { ImageTransparency = 1, ImageColor3 = theme.Accent })
+	local him = clear({ AnchorPoint = Vector2.new(0.4475, 0.112), Position = UDim2.fromScale(0.462, 0.25), Size = UDim2.fromOffset(426 * 1.04 * cover1024, 535 * 1.04 * cover1024), Parent = stage })
+	local body = sprite("knight", { Size = UDim2.fromScale(1, 1), ImageColor3 = BLACK, ImageTransparency = 1, Parent = him })
+	make("UIGradient", { Rotation = 90, Color = ColorSequence.new(WHITE, rgb(0x2A2A2A)), Parent = body })
+	local shine = sprite("knightlight", { Size = UDim2.fromScale(1, 1), ImageColor3 = theme.Soft, ImageTransparency = 1, Parent = him })
+	local streak = sprite("flare", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.4475, 0.113), Size = UDim2.fromScale(0.2, 0.05), ImageColor3 = theme.Soft, ImageTransparency = 1, Parent = him })
+	local looks = {}
+	for i, x in { 0.424, 0.471 } do
+		looks[i] = sprite("orb", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(x, i == 1 and 0.1155 or 0.1105), Size = UDim2.fromScale(0.075, 0.032), ImageColor3 = WHITE, ImageTransparency = 1, Parent = him })
+	end
+	-- until the pictures are here (and in apps that can't load them): a circle of light with two eyes, only drawn
+	local drawn, seenDrawn = clear({ AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.42), Size = UDim2.fromOffset(520 * fit, 520 * fit), Parent = scene }), 0
+	local fades, spins = {}, {}
+	local function dot(parent, wide, high, x, y, color, see, lean)
+		local one = box({ AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(x, y), Size = UDim2.fromScale(wide, high), BackgroundColor3 = color, BackgroundTransparency = 1, Rotation = lean or 0, Parent = parent }, { round(true) })
+		table.insert(fades, { one, "BackgroundTransparency", see })
+		return one
+	end
+	for i = 1, 16 do
+		dot(drawn, 1.9 - i * 0.11, 1.9 - i * 0.11, 0.5, 0.5, theme.Accent, 0.035)
+	end
+	for i, one in { { 1, 3, 20, 0.5 }, { 0.93, 1, -12, 0.2 }, { 0.8, 7, -34, 0.72 }, { 0.68, 2, 44, 0.45 }, { 0.42, 4, -60, 0.6 } } do
+		local circle = clear({ AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(one[1], one[1]), Parent = drawn }, { round(true) })
+		local line = make("UIStroke", { Thickness = one[2] * fit, Color = i % 2 == 0 and theme.Accent or theme.Soft, Transparency = 1, Parent = circle }, {
+			make("UIGradient", { Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(one[4], 0.15), NumberSequenceKeypoint.new(math.min(one[4] + 0.25, 0.98), 1), NumberSequenceKeypoint.new(1, 1) }) }),
+		})
+		table.insert(fades, { line, "Transparency", 0.95 })
+		table.insert(spins, { circle, one[3] })
+	end
+	local wheel = clear({ AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(1, 1), Parent = drawn })
+	table.insert(spins, { wheel, 9 })
+	for i = 1, 7 do -- a star with seven points
+		local from, to = i / 7 * math.pi * 2, (i + 3) / 7 * math.pi * 2
+		local a, b = Vector2.new(math.cos(from), math.sin(from)) * 0.465, Vector2.new(math.cos(to), math.sin(to)) * 0.465
+		local way = b - a
+		dot(wheel, way.Magnitude, 0.003, 0.5 + (a.X + b.X) / 2, 0.5 + (a.Y + b.Y) / 2, theme.Accent, 0.75, math.deg(math.atan2(way.Y, way.X)))
+		dot(wheel, 0.026, 0.026, 0.5 + a.X, 0.5 + a.Y, theme.Soft, 1)
+	end
+	for i = 1, 60 do
+		local angle = i / 60 * math.pi * 2
+		dot(wheel, i % 5 == 0 and 0.034 or 0.016, 0.004, 0.5 + math.cos(angle) * 0.44, 0.5 + math.sin(angle) * 0.44, theme.Soft, 0.7, math.deg(angle))
+	end
+	local lids = {}
+	for i = 1, 2 do
+		local x, lean = i == 1 and 0.41 or 0.59, i == 1 and 15 or -15
+		for k = 1, 7 do
+			dot(drawn, 0.3 - k * 0.028, 0.17 - k * 0.019, x, 0.5, theme.Accent, 0.13, lean)
+		end
+		lids[i] = dot(drawn, 0.105, 0.03, x, 0.5, WHITE:Lerp(theme.Soft, 0.4), 1, lean)
+	end
+	local mist = {}
+	for i = 1, 4 do
+		mist[i] = sprite("fog", { AnchorPoint = Vector2.new(0, 1), Size = UDim2.new(1.5, 1, i < 3 and 0.62 or 0.42, 0), ImageColor3 = i < 3 and theme.Art or theme.Soft, ImageTransparency = 1, Parent = scene })
+	end
+	local dust = {}
+	for i = 1, 44 do
+		local near = i % 11 == 0
+		local big = near and dice:NextInteger(50, 110) or dice:NextInteger(3, 11)
+		dust[i] = {
+			thing = sprite((near or i % 3 == 0) and "orb" or "ash", { Size = UDim2.fromOffset(big * fit * (i % 3 == 0 and not near and 2 or 1), big * fit * (i % 3 == 0 and not near and 2 or 1)), ImageColor3 = i % 2 == 0 and theme.Soft or theme.Accent, ImageTransparency = 1, Parent = scene }),
+			x = dice:NextNumber(), at = dice:NextNumber(), speed = dice:NextNumber(0.05, 0.2) * (near and 1.6 or 1), sway = dice:NextNumber(0.01, 0.05), turn = dice:NextNumber(0, 6), see = near and 0.25 or 0.95,
+		}
+	end
+	-- dark top and bottom, like in a movie
+	for i = 1, 2 do
+		box({ AnchorPoint = Vector2.new(0, i - 1), Position = UDim2.fromScale(0, i - 1), Size = UDim2.fromScale(1, i == 1 and 0.3 or 0.5), BackgroundColor3 = night, Parent = scene }, {
+			make("UIGradient", { Rotation = i == 1 and 90 or -90, Transparency = NumberSequence.new(0.1, 1) }),
+		})
+	end
+
+	---- the words and numbers on top
+	local hud = clear({ Size = UDim2.fromScale(1, 1), ZIndex = 5, Parent = cover })
+	for i = 1, 2 do
+		local strip = box({ AnchorPoint = Vector2.new(0, i - 1), Position = UDim2.fromScale(0, i - 1), Size = UDim2.new(1, 0, 0, 0), BackgroundColor3 = BLACK, Parent = hud })
+		move(strip, 0.8, { Size = UDim2.new(1, 0, 0, 40 * fit) })
+	end
+	local board = clear({ AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(size.X / fit, size.Y / fit), Parent = hud }, { make("UIScale", { Scale = fit }) })
+	local sign = sprite("kanji", { AnchorPoint = Vector2.new(0, 0), Position = UDim2.new(0, 40, 0, 66), Size = UDim2.fromOffset(290, 290), ImageColor3 = theme.Accent, ImageTransparency = 1, Parent = board })
+	local percent = label({ AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 52, 1, -84), Size = UDim2.fromOffset(330, 150), Text = "0", FontFace = TITLE, TextSize = 118, Parent = board })
+	make("UIGradient", { Rotation = 90, Color = ColorSequence.new(WHITE, theme.Accent), Parent = percent })
+	local mark = label({ AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 120, 1, -112), Size = UDim2.fromOffset(60, 46), Text = "%", FontFace = TITLE, TextSize = 32, TextColor3 = theme.Soft, Parent = board })
+	local status = label({ AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -56, 1, -88), Size = UDim2.fromOffset(500, 44), Text = "", FontFace = TITLE, TextSize = 28, TextXAlignment = Enum.TextXAlignment.Right, Parent = board })
+	local detail = label({ AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -56, 1, -130), Size = UDim2.fromOffset(500, 22), Text = "", TextSize = 15, TextColor3 = theme.Soft, TextXAlignment = Enum.TextXAlignment.Right, Parent = board })
+	local count, blocks = 48, {}
+	local step = (size.X / fit - 108) / count
+	for i = 1, count do
+		blocks[i] = box({ AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 54 + (i - 1) * step, 1, -68), Size = UDim2.fromOffset(step - 4, 10), BackgroundColor3 = WHITE, BackgroundTransparency = 0.88, Parent = board })
+	end
+	local head = sprite("orb", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0, 54, 1, -73), Size = UDim2.fromOffset(130, 60), ImageColor3 = theme.Accent, Parent = board })
+	label({ Position = UDim2.new(0, 54, 0, 8), Size = UDim2.fromOffset(300, 24), Text = CONFIG.Name, FontFace = TITLE, TextSize = 15, TextTransparency = 0.2, Parent = board })
+	label({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -54, 0, 8), Size = UDim2.fromOffset(300, 24), Text = "TAP TO SKIP", FontFace = TITLE, TextSize = 15, TextTransparency = 0.2, TextXAlignment = Enum.TextXAlignment.Right, Parent = board })
+	make("TextButton", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Text = "", AutoButtonColor = false, ZIndex = 30, Parent = cover }).Activated:Connect(function()
+		skip = true
+	end)
+
+	---- what moves all the time
+	local began, shake = os.clock(), 0
+	task.spawn(function()
+		while running and cover.Parent do
+			local now = os.clock() - began
+			local flicker = 0.93 + math.noise(now * 3, 0.5) * 0.14
+			local light = power * flicker
+			gate.ImageTransparency = 1 - (0.05 + light * 0.75)
+			gateLight.ImageTransparency = 1 - light * light * 0.95
+			rays.ImageTransparency = 1 - light * 0.55
+			rays.Rotation = now * 5
+			ring.ImageTransparency, star.ImageTransparency = 1 - light * 0.85, 1 - light * 0.9
+			ring.Rotation, star.Rotation = now * 14, -now * 20
+			body.ImageTransparency = files.knight and 0 or 1
+			body.ImageColor3 = BLACK:Lerp(theme.Art, power * power * 0.85)
+			shine.ImageTransparency = 1 - math.max(0, power - 0.35) * 1.5
+			sign.ImageTransparency = 1 - light * 0.8
+			seenDrawn = math.clamp(seenDrawn + (files.gate and files.knight and -0.05 or 0.03), 0, 1)
+			drawn.Visible = seenDrawn > 0
+			if seenDrawn > 0 then
+				for _, one in fades do
+					one[1][one[2]] = 1 - one[3] * seenDrawn * (0.75 + power * 0.25)
+				end
+				for _, one in spins do
+					one[1].Rotation = now * one[2]
+				end
+				local open = now % 2.8 < 0.12 and 0.004 or 0.03
+				for _, lid in lids do
+					lid.Size = UDim2.fromScale(0.105, open)
+				end
+			end
+			for i, one in mist do
+				local way = i % 2 == 0 and -1 or 1
+				one.Position = UDim2.fromScale(-0.25 + math.sin(now * (0.1 + i * 0.03) + i * 2) * 0.22 * way, i < 3 and 1.12 or 1.16)
+				one.ImageTransparency = 1 - (0.05 + light * 0.17)
+			end
+			for _, one in dust do
+				local y = (one.at - now * one.speed) % 1
+				one.thing.Position = UDim2.fromScale(one.x + math.sin(now * 0.8 + one.turn) * one.sway, 1.05 - (1 - y) * 1.1)
+				one.thing.Rotation = now * 60 * one.sway * 20
+				one.thing.ImageTransparency = 1 - math.sin(y * math.pi) * one.see * (0.25 + power * 0.75)
+			end
+			shake = math.max(0, shake - 0.035)
+			local far = shake * shake * 26 * fit
+			scene.Position = UDim2.fromOffset(math.noise(now * 26, 1) * far * 2, math.noise(1, now * 26) * far * 2)
+			task.wait()
+		end
+	end)
+	move(stageZoom, 5, { Scale = 1.03 }, Enum.EasingStyle.Quad)
+
+	---- loading: the light grows with the real number of pictures
+	local ready, seen = false, 0
+	task.spawn(function()
+		loadPictures(FIRST)
+		handOut(false)
+		loadPictures(FILES)
+		handOut(true)
+		ready = true
+	end)
+	local least = settings.Motion and 2.6 or 0.1
+	local total = #FIRST + #FILES
+	while alive do
+		local time = math.min((os.clock() - began) / least, 1)
+		local goal = math.min(ready and 1 or loaded * 0.97, skip and 1 or time * time * (3 - 2 * time))
+		seen = goal > seen and math.min(goal, seen + 0.03) or seen
+		power = 0.16 + seen * 0.7
+		local number = math.floor(seen * 100 + 0.5)
+		percent.Text = tostring(number)
+		local wide = 60
+		for digit in percent.Text:gmatch("%d") do
+			wide += digit == "1" and 37 or 52
+		end
+		mark.Position = UDim2.new(0, wide, 1, -106)
+		detail.Text = noPictures and "Loading" or "Pictures " .. math.min(total, math.floor(seen * total + 0.5)) .. " Of " .. total
+		status.Text = number < 35 and "THE GATE OPENS" or number < 75 and "KYIEL UI IS RISING" or "HELLO, " .. player.DisplayName:upper()
+		for i, block in blocks do
+			local isOn = i <= seen * count
+			block.BackgroundTransparency = isOn and 0 or 0.88
+			block.BackgroundColor3 = isOn and theme.Accent:Lerp(theme.Soft, i / count) or WHITE
+		end
+		head.Position = UDim2.new(0, 54 + seen * count * step, 1, -73)
+		if ready and seen >= 0.999 then
+			break
+		end
+		task.wait()
+	end
+	if not alive then
+		return
+	end
+	plainName.Visible = plainName.Visible or files.logo == nil
+
+	local white = box({ Size = UDim2.fromScale(1, 1), BackgroundColor3 = theme.Soft, BackgroundTransparency = 1, ZIndex = 8, Parent = cover })
+	local title = clear({ AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.66), Size = UDim2.fromOffset(760 * fit, 245 * fit), ZIndex = 7, Parent = cover })
+	if settings.Motion and not skip then
+		-- his eyes light up
+		move(board, 0.4, { Position = UDim2.fromScale(0.5, 0.56) }, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+		for _, thing in { percent, mark, status, detail } do
+			move(thing, 0.3, { TextTransparency = 1 })
+		end
+		for _, block in blocks do
+			move(block, 0.3, { BackgroundTransparency = 1 })
+		end
+		move(head, 0.3, { ImageTransparency = 1 })
+		for _, one in looks do
+			move(one, 0.25, { ImageTransparency = 0 })
+		end
+		move(streak, 0.35, { ImageTransparency = 0, Size = UDim2.fromScale(2.4, 0.03) })
+		shake = 0.45
+		task.wait(0.5)
+
+		-- the logo hits the screen
+		local zoom = make("UIScale", { Scale = 3.4, Parent = title })
+		local parts = {}
+		if files.logo then
+			parts[1] = sprite("logoglow", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(1.195, 1.424), ImageColor3 = theme.Accent, ImageTransparency = 1, Parent = title })
+			parts[2] = sprite("logo", { Size = UDim2.fromScale(1, 1), ImageColor3 = WHITE, ImageTransparency = 1, Parent = title })
+		else
+			parts[1] = label({ Position = UDim2.fromScale(-0.5, 0.1), Size = UDim2.fromScale(2, 1), Text = CONFIG.Name, FontFace = TITLE, TextSize = math.floor(108 * fit), TextXAlignment = Enum.TextXAlignment.Center, Parent = title }, {
+				make("UIStroke", { Thickness = 5 * fit, Color = theme.Accent, Transparency = 0.45 }),
+			})
+		end
+		for _, part in parts do
+			if part:IsA("ImageLabel") then
+				move(part, 0.2, { ImageTransparency = 0 })
+			end
+		end
+		move(zoom, 0.24, { Scale = 1 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+		task.wait(0.24)
+		shake, power = 1, 1
+		white.BackgroundTransparency = 0.25
+		move(white, 0.5, { BackgroundTransparency = 1 })
+		local wave = sprite("orb", { AnchorPoint = Vector2.new(0.5, 0.5), Position = title.Position, Size = UDim2.fromOffset(300 * fit, 120 * fit), ImageColor3 = theme.Soft, ZIndex = 6, Parent = cover })
+		move(wave, 0.7, { Size = UDim2.fromOffset(2200 * fit, 700 * fit), ImageTransparency = 1 })
+		local beam = sprite("flare", { AnchorPoint = Vector2.new(0.5, 0.5), Position = title.Position, Size = UDim2.new(1.6, 0, 0, 90 * fit), ImageColor3 = WHITE, ZIndex = 6, Parent = cover })
+		move(beam, 0.8, { Size = UDim2.new(1.9, 0, 0, 8 * fit), ImageTransparency = 1 })
+		for i = 1, 26 do
+			local angle, far = dice:NextNumber(0, math.pi * 2), dice:NextNumber(0.25, 0.75)
+			local bit = sprite("ash", { AnchorPoint = Vector2.new(0.5, 0.5), Position = title.Position, Size = UDim2.fromOffset(dice:NextInteger(8, 26) * fit, dice:NextInteger(8, 26) * fit), ImageColor3 = i % 2 == 0 and WHITE or theme.Accent, ZIndex = 6, Parent = cover })
+			move(bit, dice:NextNumber(0.6, 1.1), { Position = title.Position + UDim2.fromScale(math.cos(angle) * far, math.sin(angle) * far), Rotation = dice:NextNumber(-300, 300), ImageTransparency = 1 })
+		end
+		move(stageZoom, 1.6, { Scale = 1.1 }, Enum.EasingStyle.Quint)
+		move(zoom, 1.6, { Scale = 1.05 }, Enum.EasingStyle.Linear)
+		local stop = os.clock() + 1.25
+		while os.clock() < stop and not skip do
+			task.wait()
+		end
+	end
+	if not alive then
+		return
+	end
+
+	---- one cut with the sword: the whole picture falls apart in two halves
+	running = false
+	scene.Position = UDim2.fromOffset(0, 0)
+	local lean = -16
+	local long = size.X + size.Y
+	local cut = sprite("flare", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(0, 60 * fit), Rotation = lean, ImageColor3 = WHITE, ZIndex = 20, Parent = cover })
+	if settings.Motion then
+		move(cut, 0.14, { Size = UDim2.fromOffset(long * 1.6, 110 * fit) }, Enum.EasingStyle.Quad)
+		task.wait(0.13)
+	end
+	white.BackgroundTransparency = 0.1
+	move(white, 0.45, { BackgroundTransparency = 1 })
+	hud:Destroy()
+	local along = Vector2.new(math.cos(math.rad(lean)), math.sin(math.rad(lean)))
+	local up = Vector2.new(along.Y, -along.X)
+	for i = 1, 2 do
+		local way = i == 1 and 1 or -1
+		-- a picture of the scene where one side of the cut is invisible
+		local half = make("CanvasGroup", { BackgroundColor3 = night, BorderSizePixel = 0, Size = UDim2.fromScale(1, 1), ZIndex = 10, Parent = cover }, {
+			make("UIGradient", { Rotation = lean + 90, Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, i == 1 and 0 or 1), NumberSequenceKeypoint.new(0.4995, i == 1 and 0 or 1),
+				NumberSequenceKeypoint.new(0.5005, i == 1 and 1 or 0), NumberSequenceKeypoint.new(1, i == 1 and 1 or 0),
+			}) }),
+		})
+		for _, part in { scene, title } do
+			local twin = part:Clone()
+			twin.Parent = half
+		end
+		-- first they slide along the cut, then they fall away
+		local slide = along * 26 * fit * way
+		move(half, 0.16, { Position = UDim2.fromOffset(slide.X, slide.Y) }, Enum.EasingStyle.Quad)
+		task.delay(0.2, function()
+			local away = up * size.Y * 1.15 * way + along * 160 * fit * way
+			move(half, 0.7, { Position = UDim2.fromOffset(away.X, away.Y) }, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+		end)
+	end
+	scene:Destroy()
+	title:Destroy()
+	cover.BackgroundTransparency = 1
+	move(cut, 0.6, { ImageTransparency = 1, Size = UDim2.fromOffset(long * 1.6, 6) })
+	task.wait(settings.Motion and 0.5 or 0)
+	toggle(true)
+	task.delay(0.8, function()
+		cover:Destroy()
+	end)
+
+	-- the tabs fly in one after the other
+	for i, tab in tabs do
+		tab.holder.Position = UDim2.fromOffset(-230, tab.y)
+		task.delay(0.15 + i * 0.07, function()
+			move(tab.holder, 0.6, { Position = UDim2.fromOffset(current == tab and 26 or 12, tab.y) }, Enum.EasingStyle.Back)
+		end)
+	end
+	orb.Visible = true
+	orb.Size = UDim2.fromOffset(0, 0)
+	move(orb, 0.6, { Size = UDim2.fromOffset(60, 60) }, Enum.EasingStyle.Back)
+end
+
+-- Call this last, after your own tabs
+function UI:Start()
+	lastTabs()
+	openTab(home)
+	on(RunService.RenderStepped, frame)
+	task.spawn(function()
+		intro()
+		if alive then
+			UI:Notify({ Title = "Ready", Text = touch and "Tap the eyes to hide it" or keyName() .. " opens and closes it", Kind = "Good" })
+		end
+	end)
+end
+
+on(screen.Destroying, function()
+	alive = false
+	for _, connection in connections do
+		connection:Disconnect()
+	end
+	world:Destroy()
+	surface:Destroy()
+	backSurface:Destroy()
+end)
+
+return UI
