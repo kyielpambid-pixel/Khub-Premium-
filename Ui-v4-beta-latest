@@ -874,7 +874,7 @@ local ICONS = {
 	down = 10709790948, play = 10734923549, gear = 10734950309, brush = 10734910430, copy = 10709812159, moon = 10734897102, box = 10709782497, shield = 10734951847,
 }
 
-local settings = { Theme = CONFIG.Theme, FpsBar = true, Float = true, FloatIcon = tostring(CONFIG.FloatIcon or ""), ThreeD = true, Particles = true, Motion = true, Size = 100, Saved = {} }
+local settings = { Theme = CONFIG.Theme, FpsBar = true, BarX = 0.5, BarY = 0.02, Float = true, ThreeD = true, Particles = true, Motion = true, Size = 100, Saved = {} }
 
 ------------------------------------------------------------------ SMALL HELPERS
 
@@ -2291,9 +2291,6 @@ end
 -- ready turns true after the intro
 local ready = false
 do
-	-- your own picture on the floating icon
-	local own = make("ImageLabel", { BackgroundColor3 = BLACK, BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.78, 0.78), Visible = false, ZIndex = 6, Parent = orb }, { make("UICorner", { CornerRadius = UDim.new(1, 0) }) })
-
 	-- the long round bar on top, shown while the menu is closed
 	local bar = make("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 8), Size = UDim2.fromOffset(280, 40), BackgroundTransparency = 0.08, BorderSizePixel = 0, Visible = false, ZIndex = 8, Parent = screen }, { make("UICorner", { CornerRadius = UDim.new(1, 0) }) })
 	paint(bar, "BackgroundColor3", "Base")
@@ -2322,21 +2319,44 @@ do
 		return 0
 	end
 
-	press(bar, function()
-		toggle(true)
+	local start, moved = nil, false
+	onDrag(press(bar), function(position, begin, isFirst)
+		if isFirst then
+			start, moved = bar.AbsolutePosition + Vector2.new(bar.AbsoluteSize.X / 2, 0), false
+		end
+		local by = position - begin
+		if math.abs(by.X) + math.abs(by.Y) > 8 then
+			moved = true
+		end
+		if moved then
+			local view = workspace.CurrentCamera.ViewportSize
+			local half = bar.AbsoluteSize.X / 2
+			local x = math.clamp(start.X + by.X, half, view.X - half)
+			local y = math.clamp(start.Y + by.Y, 0, view.Y - 40)
+			bar.Position = UDim2.fromOffset(x, y)
+			settings.BarX, settings.BarY = x / view.X, y / view.Y
+		end
+	end, function()
+		if moved then
+			save()
+		else
+			toggle(true)
+		end
 	end)
 
 	local frames, last = 0, os.clock()
 	on(RunService.RenderStepped, function()
 		local now = os.clock()
-		local floating = ready and touch and settings.Float
-		orb.Visible = floating
-		-- a phone must always keep one way to open the menu
-		bar.Visible = ready and not isOpen and (settings.FpsBar or (touch and not settings.Float))
-		local picture = tostring(settings.FloatIcon or "")
-		own.Visible = picture ~= ""
-		if picture ~= "" then
-			own.Image = picture:match("^%d+$") and "rbxassetid://" .. picture or picture
+		-- floating icon: phones only, can be switched off in Settings
+		orb.Visible = ready and touch and settings.Float
+		-- a phone always keeps the bar, it is the only way to open the menu there
+		bar.Visible = ready and not isOpen and (touch or settings.FpsBar)
+		if not dragging then
+			local view = workspace.CurrentCamera.ViewportSize
+			local half = bar.AbsoluteSize.X / 2
+			local x = math.clamp(settings.BarX * view.X, half, math.max(half, view.X - half))
+			local y = math.clamp(settings.BarY * view.Y, 0, math.max(0, view.Y - 40))
+			bar.Position = UDim2.fromOffset(x, y)
 		end
 		frames += 1
 		if now - last >= 0.5 then
@@ -2365,7 +2385,7 @@ end
 
 topButton("x", 800, function()
 	toggle(false)
-	UI:Notify({ Title = "Menu Closed", Text = touch and "Tap the icon or the top bar to open it" or "Press " .. keyName() .. " or click the top bar" })
+	UI:Notify({ Title = "Menu Closed", Text = touch and "Tap the top bar or floating icon to open it" or "Press " .. keyName() .. " or click the top bar" })
 end)
 
 ------------------------------------------------------------------ SETTINGS AND CONSOLE (they go under your own tabs)
@@ -2408,6 +2428,7 @@ local function lastTabs()
 	setting("3D Window", "Stands in the game and moves", "ThreeD", layout)
 	setting("Particles", "Ashes, light ring and circle", "Particles")
 	setting("Animations", "Turn off on a slow phone", "Motion")
+	local openKey, barToggle, floatToggle
 	do
 		local config = setup:Section("Config", 1)
 		local FILE = "KyielUI_Profiles_" .. game.PlaceId .. ".json"
@@ -2443,7 +2464,7 @@ local function lastTabs()
 			for _, item in saveable do
 				values[item.id] = item.control:Get()
 			end
-			profiles[name] = { theme = settings.Theme, values = values }
+			profiles[name] = { theme = settings.Theme, values = values, key = openKey:Get(), fpsBar = settings.FpsBar, float = settings.Float, barX = settings.BarX, barY = settings.BarY }
 			local kept = store()
 			picker:Refresh(names(), name)
 			note("Saved", kept and name or name .. " (this session only)")
@@ -2455,6 +2476,17 @@ local function lastTabs()
 				return note("No Profile", "Select a profile first", "Warn")
 			end
 			setTheme(profile.theme)
+			if profile.key then
+				openKey:Set(profile.key)
+			end
+			if barToggle and profile.fpsBar ~= nil then
+				barToggle:Set(profile.fpsBar)
+			end
+			if floatToggle and profile.float ~= nil then
+				floatToggle:Set(profile.float)
+			end
+			settings.BarX, settings.BarY = profile.barX or settings.BarX, profile.barY or settings.BarY
+			save()
 			-- toggles go last, so they start with the right numbers and choices
 			for pass = 1, 2 do
 				for _, item in saveable do
@@ -2486,25 +2518,27 @@ local function lastTabs()
 		settings.Size = value
 		save()
 	end })
-	look:Keybind({ Name = "Open Key", Default = CONFIG.OpenKey, Save = "OpenKey", Callback = function()
+	openKey = look:Keybind({ Name = "Open Key", Default = CONFIG.OpenKey, Save = "OpenKey", Callback = function()
 		toggle()
 	end, Changed = function(key)
 		CONFIG.OpenKey = key
 	end })
-	look:Toggle({ Name = "FPS Bar", Info = "Top bar while closed", Default = settings.FpsBar, Callback = function(value)
-		settings.FpsBar = value
-		save()
-	end })
-	if touch then
-		look:Toggle({ Name = "Floating Icon", Info = "Round button", Default = settings.Float, Callback = function(value)
-			settings.Float = value
-			save()
-		end })
-		look:Input({ Name = "Icon Image ID", Placeholder = "Image ID", Default = settings.FloatIcon, Callback = function(text)
-			settings.FloatIcon = text:match("%d+") or ""
+	if not touch then
+		barToggle = look:Toggle({ Name = "FPS Bar", Info = "Top bar while closed", Default = settings.FpsBar, Callback = function(value)
+			settings.FpsBar = value
 			save()
 		end })
 	end
+	if touch then
+		floatToggle = look:Toggle({ Name = "Floating Icon", Info = "Round button", Default = settings.Float, Callback = function(value)
+			settings.Float = value
+			save()
+		end })
+	end
+	look:Button({ Name = "Reset Top Bar", Label = "Reset", Callback = function()
+		settings.BarX, settings.BarY = 0.5, 0.02
+		save()
+	end })
 	look:Button({ Name = "Center The Window", Label = "Center", Callback = function()
 		offset = Vector2.zero
 	end })
@@ -2891,7 +2925,7 @@ function UI:Start()
 	task.spawn(function()
 		intro()
 		if alive then
-			UI:Notify({ Title = "Ready", Text = touch and "Tap the floating icon to hide it" or keyName() .. " opens and closes it", Kind = "Good" })
+			UI:Notify({ Title = "Ready", Text = touch and "Drag the top bar to move it" or keyName() .. " opens and closes it", Kind = "Good" })
 		end
 	end)
 end
