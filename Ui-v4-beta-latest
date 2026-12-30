@@ -1614,7 +1614,7 @@ local function keep(options, value)
 end
 
 local saveable, ids = {}, {}
-local function track(section, options, kind, control)
+local function remember(section, options, kind, control)
 	if section.tab.title == "Settings" or options.NoSave then
 		return
 	end
@@ -1663,7 +1663,7 @@ function Section:Toggle(options)
 	hover(press(line, function()
 		control:Set(not value)
 	end), line)
-	track(self, options, "Toggle", control)
+	remember(self, options, "Toggle", control)
 	return control
 end
 
@@ -1720,7 +1720,7 @@ function Section:Slider(options)
 		end
 		move(knob, 0.25, { Size = UDim2.fromOffset(17, 17) })
 	end)
-	track(self, options, "Slider", control)
+	remember(self, options, "Slider", control)
 	return control
 end
 
@@ -1785,7 +1785,7 @@ function Section:Dropdown(options)
 	end)
 	head.Size = UDim2.new(1, 0, 0, 44)
 	hover(head, line)
-	track(self, options, "Dropdown", control)
+	remember(self, options, "Dropdown", control)
 	return control
 end
 
@@ -1812,7 +1812,7 @@ function Section:Input(options)
 		keep(options, text)
 		tell(options, text)
 	end }
-	track(self, options, "Input", control)
+	remember(self, options, "Input", control)
 	return control
 end
 
@@ -1864,7 +1864,7 @@ function Section:Keybind(options)
 			options.Changed(key)
 		end
 	end
-	track(self, options, "Keybind", control)
+	remember(self, options, "Keybind", control)
 	return control
 end
 
