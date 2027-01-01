@@ -1,6 +1,6 @@
 --[[
 	KYIEL UI
-	local UI = loadstring(game:HttpGet("https://raw.githubusercontent.com/USERNAME/KyielUI/main/KyielUI.lua"))()
+	local UI = loadstring(game:HttpGet("https://raw.githubusercontent.com/kyielpambid-pixel/Khub-Premium-/refs/heads/main/Ui-v4-beta-latest"))()
 
 	Based on Shadow UI by Shadow Scripts (https://shadowscripts.pages.dev)
 	How to add tabs and everything: README.md
