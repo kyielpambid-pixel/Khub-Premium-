@@ -8,10 +8,7 @@
 
 local CONFIG = {
 	Name = "KHUB SCRIPT",
-	Loading = true, -- false skips the loading animation
 	LoadingTitle = "", -- title on the loading screen, empty uses Name
-	LoadingText = "", -- words while loading, empty uses "<title> IS RISING"
-	LoadingStart = "THE GATE OPENS", -- first words
 	Version = "1.0",
 	Discord = "https://discord.gg/EKPb7BRDH8",
 	YouTube = "https://www.youtube.com/@kyielpambid",
@@ -24,6 +21,7 @@ local CONFIG = {
 for key, value in (getgenv and getgenv() or _G).KyielConfig or {} do
 	CONFIG[key] = value
 end
+CONFIG.Pictures = {} -- the pictures stay the same, only the names can be changed
 
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
@@ -2599,7 +2597,7 @@ local function intro()
 	local fit = math.clamp(math.min(size.X / 1280, size.Y / 720), 0.42, 2.4)
 	local night = theme.Base:Lerp(BLACK, 0.6)
 	local cover = box({ Size = UDim2.fromScale(1, 1), BackgroundColor3 = night, ZIndex = 100, Active = true, Parent = screen })
-	local running, skip, power = true, CONFIG.Loading == false, 0
+	local running, skip, power = true, false, 0
 	local introTitle = CONFIG.LoadingTitle ~= "" and CONFIG.LoadingTitle or CONFIG.Name -- power: how far the light has grown, 0 to 1
 
 	---- the scene: everything that shakes and later gets cut in two
@@ -2787,7 +2785,7 @@ local function intro()
 		end
 		mark.Position = UDim2.new(0, wide, 1, -106)
 		detail.Text = noPictures and "Loading" or "Pictures " .. math.min(total, math.floor(seen * total + 0.5)) .. " Of " .. total
-		status.Text = number < 35 and CONFIG.LoadingStart or number < 75 and (CONFIG.LoadingText ~= "" and CONFIG.LoadingText or introTitle .. " IS RISING") or "HELLO, " .. player.DisplayName:upper()
+		status.Text = number < 35 and "THE GATE OPENS" or number < 75 and introTitle .. " IS RISING" or "HELLO, " .. player.DisplayName:upper()
 		for i, block in blocks do
 			local isOn = i <= seen * count
 			block.BackgroundTransparency = isOn and 0 or 0.88
