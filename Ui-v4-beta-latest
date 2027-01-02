@@ -7,7 +7,11 @@
 ]]
 
 local CONFIG = {
-	Name = "KYIEL UI",
+	Name = "KHUB SCRIPT",
+	Loading = true, -- false skips the loading animation
+	LoadingTitle = "", -- title on the loading screen, empty uses Name
+	LoadingText = "", -- words while loading, empty uses "<title> IS RISING"
+	LoadingStart = "THE GATE OPENS", -- first words
 	Version = "1.0",
 	Discord = "https://discord.gg/EKPb7BRDH8",
 	YouTube = "https://www.youtube.com/@kyielpambid",
@@ -2595,7 +2599,8 @@ local function intro()
 	local fit = math.clamp(math.min(size.X / 1280, size.Y / 720), 0.42, 2.4)
 	local night = theme.Base:Lerp(BLACK, 0.6)
 	local cover = box({ Size = UDim2.fromScale(1, 1), BackgroundColor3 = night, ZIndex = 100, Active = true, Parent = screen })
-	local running, skip, power = true, false, 0 -- power: how far the light has grown, 0 to 1
+	local running, skip, power = true, CONFIG.Loading == false, 0
+	local introTitle = CONFIG.LoadingTitle ~= "" and CONFIG.LoadingTitle or CONFIG.Name -- power: how far the light has grown, 0 to 1
 
 	---- the scene: everything that shakes and later gets cut in two
 	local scene = clear({ Size = UDim2.fromScale(1, 1), ClipsDescendants = true, Parent = cover })
@@ -2702,7 +2707,7 @@ local function intro()
 		blocks[i] = box({ AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 54 + (i - 1) * step, 1, -68), Size = UDim2.fromOffset(step - 4, 10), BackgroundColor3 = WHITE, BackgroundTransparency = 0.88, Parent = board })
 	end
 	local head = sprite("orb", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0, 54, 1, -73), Size = UDim2.fromOffset(130, 60), ImageColor3 = theme.Accent, Parent = board })
-	label({ Position = UDim2.new(0, 54, 0, 8), Size = UDim2.fromOffset(300, 24), Text = CONFIG.Name, FontFace = TITLE, TextSize = 15, TextTransparency = 0.2, Parent = board })
+	label({ Position = UDim2.new(0, 54, 0, 8), Size = UDim2.fromOffset(300, 24), Text = introTitle, FontFace = TITLE, TextSize = 15, TextTransparency = 0.2, Parent = board })
 	label({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -54, 0, 8), Size = UDim2.fromOffset(300, 24), Text = "TAP TO SKIP", FontFace = TITLE, TextSize = 15, TextTransparency = 0.2, TextXAlignment = Enum.TextXAlignment.Right, Parent = board })
 	make("TextButton", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Text = "", AutoButtonColor = false, ZIndex = 30, Parent = cover }).Activated:Connect(function()
 		skip = true
@@ -2782,7 +2787,7 @@ local function intro()
 		end
 		mark.Position = UDim2.new(0, wide, 1, -106)
 		detail.Text = noPictures and "Loading" or "Pictures " .. math.min(total, math.floor(seen * total + 0.5)) .. " Of " .. total
-		status.Text = number < 35 and "THE GATE OPENS" or number < 75 and "KYIEL UI IS RISING" or "HELLO, " .. player.DisplayName:upper()
+		status.Text = number < 35 and CONFIG.LoadingStart or number < 75 and (CONFIG.LoadingText ~= "" and CONFIG.LoadingText or introTitle .. " IS RISING") or "HELLO, " .. player.DisplayName:upper()
 		for i, block in blocks do
 			local isOn = i <= seen * count
 			block.BackgroundTransparency = isOn and 0 or 0.88
@@ -2821,11 +2826,11 @@ local function intro()
 		-- the logo hits the screen
 		local zoom = make("UIScale", { Scale = 3.4, Parent = title })
 		local parts = {}
-		if files.logo then
+		if files.logo and CONFIG.Pictures.logo then -- only your own logo picture
 			parts[1] = sprite("logoglow", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(1.195, 1.424), ImageColor3 = theme.Accent, ImageTransparency = 1, Parent = title })
 			parts[2] = sprite("logo", { Size = UDim2.fromScale(1, 1), ImageColor3 = WHITE, ImageTransparency = 1, Parent = title })
 		else
-			parts[1] = label({ Position = UDim2.fromScale(-0.5, 0.1), Size = UDim2.fromScale(2, 1), Text = CONFIG.Name, FontFace = TITLE, TextSize = math.floor(108 * fit), TextXAlignment = Enum.TextXAlignment.Center, Parent = title }, {
+			parts[1] = label({ Position = UDim2.fromScale(-0.5, 0.1), Size = UDim2.fromScale(2, 1), Text = introTitle, FontFace = TITLE, TextSize = math.floor(108 * fit), TextXAlignment = Enum.TextXAlignment.Center, Parent = title }, {
 				make("UIStroke", { Thickness = 5 * fit, Color = theme.Accent, Transparency = 0.45 }),
 			})
 		end
